@@ -98,6 +98,7 @@ ai-testcase-generator/
 │   ├── gherkin_exporter.py       # Exports results to a Gherkin .feature file
 │   ├── traceability.py           # Maps acceptance criteria to the test cases covering them
 │   ├── history_store.py          # Saves, loads, deletes and clears the history files
+│   ├── history_filter.py         # Searches and filters the history by text, date and kind
 │   ├── bug_exporters.py          # Bug report Markdown/Excel export
 │   ├── bug_batch.py              # Bug reports from the failed rows of a test run
 │   ├── automation_inputs.py      # Checks Automation page input before the AI call

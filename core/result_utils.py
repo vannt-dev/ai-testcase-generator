@@ -108,12 +108,14 @@ def build_edited_result(original_result: dict, test_cases: list[dict]) -> dict:
         },
         "usage": dict(original_result.get("usage", {})),
     }
-    if "data_sets" in original_result:
-        # The data rows attached to a test case stay with it while its test id is in the set.
-        ids = {str(test_case.get("test_id") or "").strip() for test_case in test_cases}
-        edited["data_sets"] = {
-            test_id: data_set
-            for test_id, data_set in (original_result.get("data_sets") or {}).items()
-            if test_id in ids
-        }
+    ids = {str(test_case.get("test_id") or "").strip() for test_case in test_cases}
+    # The data rows attached to a test case, and a "needs review" mark left by a requirement
+    # change, stay with the case while its test id is in the set.
+    for key in ("data_sets", "needs_review"):
+        if key in original_result:
+            edited[key] = {
+                test_id: value
+                for test_id, value in (original_result.get(key) or {}).items()
+                if test_id in ids
+            }
     return edited

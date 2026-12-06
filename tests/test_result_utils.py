@@ -94,3 +94,12 @@ def test_build_edited_result_keeps_the_acceptance_criteria():
     assert result["acceptance_criteria"] == criteria
     assert result["acceptance_criteria"][0] is not criteria[0]
     assert build_edited_result({}, [])["acceptance_criteria"] == []
+
+
+def test_needs_review_marks_stay_with_cases_still_in_the_set():
+    original = {"needs_review": {"TC_1": "AC-2 changed", "TC_2": "AC-3 removed"}}
+
+    edited = build_edited_result(original, [{"test_id": "TC_1"}, {"test_id": "TC_3"}])
+
+    assert edited["needs_review"] == {"TC_1": "AC-2 changed"}
+    assert "needs_review" not in build_edited_result({}, [{"test_id": "TC_1"}])

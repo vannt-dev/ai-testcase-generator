@@ -35,6 +35,8 @@ needed.
   own `.csv`/`.xlsx`, and downloaded as CSV
 - Links each test case to the acceptance criteria it covers, and shows which
   criteria have no test case yet (in the app, the Excel file and as Gherkin tags)
+- When the requirement is revised, shows which criteria changed, were removed or are new,
+  and which test cases that affects; marks them for review or has the AI revise them
 - Keeps a history of generation runs: a History page lists them with their date, source,
   model and case count, searches and filters them by text, date and kind, re-exports one to
   Excel, or deletes it. Runs stay in your browser
@@ -95,6 +97,7 @@ ai-testcase-generator/
 │   ├── prompt_builder.py         # Builds Generator/Reviewer prompts + project config
 │   ├── review_utils.py           # Column mapping and collision-safe merging
 │   ├── revision.py               # Checks and merges a revision of selected test cases
+│   ├── requirement_change.py     # Revised requirement: changed criteria, affected cases
 │   ├── data_sets.py              # Data rows per test case: checks, CSV export and import
 │   ├── result_utils.py           # Normalizes/recomputes the summary on user edits
 │   ├── excel_exporter.py         # Exports results to .xlsx
@@ -119,6 +122,7 @@ ai-testcase-generator/
 │   ├── base_system_prompt.md     # Generates complete test cases
 │   ├── reviewer_system_prompt.md # Reviews coverage without rewriting cases
 │   ├── revise_system_prompt.md   # Rewrites selected test cases from a tester's note
+│   ├── requirement_change_system_prompt.md # Matches a revised requirement's criteria
 │   ├── data_set_system_prompt.md # Writes valid, boundary and invalid data rows for a case
 │   ├── column_mapping_system_prompt.md
 │   ├── bug_report_system_prompt.md # Writes one bug report from notes
@@ -298,6 +302,39 @@ error and the table stays as it was. Edit the table after revising and the propo
 longer be accepted; discard it and revise again. To delete a case, delete its row. This
 works with every AI provider in the sidebar; a requirement longer than 40,000 characters
 (a large uploaded file) is cut to that length for the revision.
+
+#### When the requirement changes
+
+When the requirement is revised after the test cases were written, open **Requirement
+changed? Find the affected test cases** under the table and paste the revised text, or
+upload it (`.docx`, `.pdf`, `.md`, `.txt`). The set needs acceptance criteria for this: they
+are what the test cases' **Covers** links point to.
+
+- **Compare** needs no AI. It reads the criteria the revised text lists one per line with
+  an id first (`AC-1: ...`, `- AC-2 - ...`, `| AC-3 | ... |`, `REQ-12 ...`; the ids of the
+  set and the prefixes AC, REQ, FR, NFR and BR are recognised) and compares each with the
+  criterion of the same id: **Unchanged** (the same text, ignoring case and spacing),
+  **Changed**, **Removed** or **New**. When the text lists no ids, it says so and shows the
+  lines that changed.
+- **Match criteria with AI** is for a revised text without ids, or with renumbered or
+  reworded criteria: the AI gets the old requirement, the old criteria and the revised text,
+  and says which criteria are the same, changed, removed or new. A reply that leaves out an
+  old criterion, lists one twice or gives a new criterion an old id is shown as an error.
+
+Either way, the test cases that cover a changed or removed criterion are listed as
+**affected**, and new criteria that no test case covers are listed too. Then:
+
+- **Mark affected cases** makes the revised requirement and its criteria the set's, and
+  adds a **Needs review** column to the table and the Excel file ("AC-2 changed",
+  "AC-3 removed"). The table is not changed otherwise. **Clear the review marks** removes
+  the column.
+- **Revise with AI** does the same, then selects the affected cases in **Revise selected
+  test cases with AI** with a note that says what changed and asks for cases for the new
+  criteria. Check or edit the note, click **Revise selected**, and accept or discard the
+  proposal as usual.
+
+Both are added to the history (with the change as the note), so **Restore** on the earlier
+entry undoes them.
 
 #### Test data sets (data-driven testing)
 

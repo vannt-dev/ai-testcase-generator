@@ -27,6 +27,10 @@ COLUMNS = [
 # acceptance criteria or test cases that name the criteria they cover.
 COVERS_COLUMN = ("covers", "Covers", 16)
 
+# Added when a requirement change marked test cases for review: why each one needs it.
+NEEDS_REVIEW_COLUMN = ("needs_review", "Needs review", 30)
+NEEDS_REVIEW_FILL = "FFEB9C"
+
 UNCOVERED_FILL = "FFC7CE"
 
 PRIORITY_COLORS = {
@@ -45,7 +49,10 @@ def export_to_excel(result: dict, sheet_name: str = "Test Cases") -> bytes:
     ws = wb.active
     ws.title = sheet_name
     traceable = has_traceability(result)
-    columns = COLUMNS + [COVERS_COLUMN] if traceable else COLUMNS
+    columns = COLUMNS + [COVERS_COLUMN] if traceable else list(COLUMNS)
+    needs_review = result.get("needs_review") or {}
+    if needs_review:
+        columns = columns + [NEEDS_REVIEW_COLUMN]
 
     header_font = Font(bold=True, color="FFFFFF")
     header_fill = PatternFill(start_color="4472C4", end_color="4472C4", fill_type="solid")
@@ -62,12 +69,21 @@ def export_to_excel(result: dict, sheet_name: str = "Test Cases") -> bytes:
     test_cases = result.get("test_cases", [])
     for row_idx, tc in enumerate(test_cases, start=2):
         for col_idx, (key, _, _) in enumerate(columns, start=1):
-            value = covers_text(tc.get(key)) if key == "covers" else tc.get(key, "")
+            if key == "covers":
+                value = covers_text(tc.get(key))
+            elif key == "needs_review":
+                value = needs_review.get(str(tc.get("test_id") or "").strip(), "")
+            else:
+                value = tc.get(key, "")
             cell = ws.cell(row=row_idx, column=col_idx, value=value)
             # AI output and editor values are text even when they start with '='.
             if isinstance(cell.value, str):
                 cell.data_type = "s"
             cell.alignment = wrap_alignment
+            if key == "needs_review" and value:
+                cell.fill = PatternFill(
+                    start_color=NEEDS_REVIEW_FILL, end_color=NEEDS_REVIEW_FILL, fill_type="solid"
+                )
             if key == "priority" and tc.get(key) in PRIORITY_COLORS:
                 cell.fill = PatternFill(
                     start_color=PRIORITY_COLORS[tc[key]],

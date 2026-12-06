@@ -316,6 +316,7 @@ def test_uploaded_file_generates_per_section_and_keeps_finished_sections_on_erro
     assert any("1 section(s) of spec.md failed" in e.value for e in at.error)
     assert any("Rate limit exceeded" in m.value for m in at.markdown)
     assert at.session_state["history"][-1]["requirement_excerpt"] == "spec.md: 1 of 2 section(s)"
+    assert at.session_state["history"][-1]["kind"] == "Uploaded file"
 
     with patch.object(AIClient, "generate_test_cases", return_value=_section_result("TC_001", "Card question")):
         at.button(key="retry_sections_btn").click().run(timeout=30)

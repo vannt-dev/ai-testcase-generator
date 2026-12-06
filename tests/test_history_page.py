@@ -79,7 +79,7 @@ def test_runs_are_listed_newest_first_with_date_source_model_and_count(isolated_
 
     assert not at.exception
     table = at.dataframe[0].value
-    assert list(table.columns) == ["Date", "Source", "Project", "Model", "Test cases"]
+    assert list(table.columns) == ["Date", "Source", "Project", "Model", "Test cases", "Kind"]
     assert table["Source"].tolist() == ["Requirement 3", "Requirement 2", "Requirement 1"]
     assert table["Model"].tolist() == ["openai / gpt-5", "anthropic / claude-sonnet-5", "—"]
     assert table["Test cases"].tolist() == [1, 1, 1]
@@ -239,6 +239,7 @@ def test_a_generated_run_shows_up_with_its_model_and_no_api_key(monkeypatch, iso
     text = saved.read_text(encoding="utf-8")
     assert secret not in text
     assert "api_key" not in text.lower()
+    assert json.loads(text)["kind"] == "Pasted text"
 
     at = _open_page()
     assert at.dataframe[0].value["Model"].tolist() == ["anthropic / claude-sonnet-5"]
@@ -258,3 +259,52 @@ def test_a_folder_of_only_broken_files_can_still_be_cleared(isolated_history_dir
     assert list(isolated_history_dir.glob("*.json")) == []
     assert at.warning.len == 0
     assert "history_file_warning" not in at.session_state
+
+
+def test_search_and_filters_narrow_the_list_and_the_runs_to_open(isolated_history_dir):
+    _save(isolated_history_dir, 1, requirement_text="Pay by card")
+    _save(isolated_history_dir, 2, requirement_text="Refund to a gift card")
+    revised = _save(isolated_history_dir, 3, note="Add a gift card case")
+
+    at = _open_page()
+    assert at.dataframe[0].value["Kind"].tolist() == ["Revision", "Pasted text", "Pasted text"]
+
+    at.text_input(key="history_search").set_value("GIFT card").run(timeout=30)
+    assert not at.exception
+    assert at.dataframe[0].value["Source"].tolist() == ["Requirement 3", "Requirement 2"]
+    assert any("2 of 3 runs match" in caption.value for caption in at.caption)
+
+    at.multiselect(key="history_kinds").set_value(["Pasted text"]).run(timeout=30)
+    assert at.dataframe[0].value["Source"].tolist() == ["Requirement 2"]
+    # The run that was open (the revision) is filtered out, so the match is opened instead.
+    assert at.selectbox(key="history_selected").options != [revised]
+    assert len(at.selectbox(key="history_selected").options) == 1
+    assert any("Requirement 2" in m.value for m in at.markdown)
+
+
+def test_the_date_range_includes_both_days(isolated_history_dir):
+    from datetime import date
+
+    for n in range(1, 5):
+        _save(isolated_history_dir, n)
+
+    at = _open_page()
+    at.date_input(key="history_dates").set_value((date(2026, 11, 2), date(2026, 11, 3))).run(
+        timeout=30
+    )
+
+    assert not at.exception
+    assert at.dataframe[0].value["Date"].tolist() == ["2026-11-03 10:00:00", "2026-11-02 10:00:00"]
+
+
+def test_nothing_matching_says_so_and_keeps_clear_all(isolated_history_dir):
+    _save(isolated_history_dir, 1)
+
+    at = _open_page()
+    at.text_input(key="history_search").set_value("no such words").run(timeout=30)
+
+    assert not at.exception
+    assert any("No run matches" in info.value for info in at.info)
+    assert len(at.selectbox) == 0
+    assert at.button(key="history_clear")
+

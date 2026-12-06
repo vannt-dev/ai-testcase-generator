@@ -33,6 +33,7 @@ from core.data_sets import (
 from core.batch_generation import MAX_SECTIONS_PER_RUN, generate_section, merge_section_results
 from core.excel_exporter import export_to_excel
 from core.gherkin_exporter import export_to_gherkin
+from core.history_filter import KIND_FILE, KIND_PASTED, KIND_REVISION
 from core.history_store import (
     DEFAULT_KEEP,
     clear_entries,
@@ -182,9 +183,17 @@ with st.sidebar:
 
 # ---------- Main ----------
 def _store_result(
-    result: dict, config: dict, requirement_text: str, excerpt: str, note: str = ""
+    result: dict,
+    config: dict,
+    requirement_text: str,
+    excerpt: str,
+    note: str = "",
+    kind: str = KIND_PASTED,
 ) -> None:
-    """Make `result` the current set and add it to the history (`note`: a revision's note)."""
+    """
+    Make `result` the current set and add it to the history (`note`: a revision's note;
+    `kind`: how it was made, for the History page's filter).
+    """
     _clear_result_widgets()
     st.session_state["last_result"] = result
     st.session_state["last_project_name"] = config["project_name"]
@@ -199,6 +208,7 @@ def _store_result(
         "result": result,
         "config": config,
         "requirement_text": requirement_text,
+        "kind": kind,
     }
     if note:
         entry["note"] = note
@@ -275,6 +285,7 @@ def _run_sections(batch: dict, keys: list[str]) -> None:
         config,
         requirement,
         f"{batch['source_name']}: {len(done)} of {len(sections)} section(s)",
+        kind=KIND_FILE,
     )
 
 
@@ -399,6 +410,7 @@ def _render_revision(result: dict, test_cases: list[dict]) -> None:
                 st.session_state.get("last_requirement_text", ""),
                 f"Revised {len(outcome['revised_ids'])} test case(s): {pending['note'][:150]}",
                 note=pending["note"],
+                kind=KIND_REVISION,
             )
             st.rerun()
         if discard_column.button("🗑️ Discard revision", key="discard_revision_btn"):

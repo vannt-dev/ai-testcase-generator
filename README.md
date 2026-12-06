@@ -33,6 +33,8 @@ needed.
 - Attaches data sets to a test case for data-driven testing: valid, boundary and invalid
   values for each input field with the expected result, written by the AI or read from your
   own `.csv`/`.xlsx`, and downloaded as CSV
+- Exports test cases with separate steps as CSV for TestRail, Xray (Jira), Zephyr Scale
+  and Qase import, next to the Excel and Gherkin files
 - Links each test case to the acceptance criteria it covers, and shows which
   criteria have no test case yet (in the app, the Excel file and as Gherkin tags)
 - When the requirement is revised, shows which criteria changed, were removed or are new,
@@ -102,6 +104,8 @@ ai-testcase-generator/
 │   ├── result_utils.py           # Normalizes/recomputes the summary on user edits
 │   ├── excel_exporter.py         # Exports results to .xlsx
 │   ├── gherkin_exporter.py       # Exports results to a Gherkin .feature file
+│   ├── tm_exporters.py           # CSV for TestRail, Xray, Zephyr Scale and Qase import
+│   ├── tm_export_widget.py       # The tool picker and download button on two pages
 │   ├── traceability.py           # Maps acceptance criteria to the test cases covering them
 │   ├── history_store.py          # Saves, loads, deletes and clears the history files
 │   ├── history_filter.py         # Searches and filters the history by text, date and kind
@@ -205,8 +209,9 @@ Open your browser at `http://localhost:8501`.
    tab (see below)
 3. Optionally attach screenshots of the screen under the text box (see below)
 4. Click **Generate Test Cases**
-5. Edit the result table and download the Excel file, or a Gherkin `.feature` file with one
-   `Scenario` per test case for Cucumber, Behave, SpecFlow or pytest-bdd
+5. Edit the result table and download the Excel file, a Gherkin `.feature` file with one
+   `Scenario` per test case for Cucumber, Behave, SpecFlow or pytest-bdd, or a CSV file to
+   import into a test management tool (see below)
 
 The AI lists the requirement's acceptance criteria first, keeping ids the text already
 gives (`AC-1`, `REQ-12`...) or numbering them `AC-1`, `AC-2`..., and fills each test
@@ -215,6 +220,28 @@ the table, and the **Traceability** sheet of the Excel file, list the test cases
 criterion and flag a criterion that has none. In the `.feature` file each scenario is
 tagged with its criteria (`@AC-1`), so `--tags @AC-1` runs one criterion's scenarios.
 Edit the Covers cells (comma-separated) to fix a link; the panel follows your edits.
+
+#### Export to a test management tool
+
+Next to the Excel and Gherkin buttons, **Export for a test management tool** picks the tool
+and downloads a CSV file in its import format, with each step of a test case as its own
+step. The steps text is split at its numbering (`1.`, `2)`, `Step 3.`; lines under a number
+stay with that step); the test data goes with the first step and the expected result with
+the last, as the test case states them for the whole case. Each tool's import wizard still
+asks you to map the columns and values; the column names below are the tool's own field
+names, so most map by themselves.
+
+| Tool | How to import | What the file holds |
+| --- | --- | --- |
+| **TestRail** | **Import from CSV** on the Test Cases page: template **Test Case (Steps)**, layout **Test cases use multiple rows**, detect new cases by **Title**, and untick *ignore test cases without a title* | `Title, Section, Template, Type, Priority, Preconditions, References, Steps (Step), Steps (Expected Result)`. A case starts on the row with its Title; the rows below add steps. The module is the Section, the covered criteria the References; test data is under the first step's text. Types map to TestRail's defaults (Functional, Usability, Compatibility, Performance, Security). |
+| **Xray (Jira)** | Xray's **Test Case Importer**, CSV, delimiter `;`, Manual tests | Laid out like Xray's own sample files: `Issue Id;Test type;Test Summary;Test Priority;Component;Description;Labels;Action;Data;Result`, UTF-8 with a BOM. The rows of one test share an Issue Id; the step rows below the first repeat only the Issue Id, Test type and Component. Test ID, precondition and platform are in the Description; type, platform and criteria are Labels (separated by `;`, spaces as `_`). |
+| **Zephyr Scale** | **Import** test cases from CSV, step-by-step test script | `Name, Objective, Precondition, Folder, Status, Priority, Labels, Test Script (Steps) - Step, Test Script (Steps) - Expected Result`. A case's fields are on its first row; each further row is a step. Folder is `/<module>`, Status `Draft`, Medium priority becomes `Normal`; Zephyr Scale imports no test data field, so it is under the first step's text. |
+| **Qase** | **Import** test cases from a CSV file (the Qase CSV template) | Every column of Qase's CSV template, in its order. One suite per module first, then one row per case; its steps are one cell numbered `1. ...` one per line, with the expected results and data numbered the same way. Priority, type (functional, usability...), behavior (positive/negative), layer (e2e or api) and status `draft` use Qase's values. A line break inside a step becomes a space, since Qase reads each line as a step. |
+
+The formats follow each vendor's public import documentation (TestRail's CSV import guide,
+Xray's Test Case Importer docs and sample files, Zephyr Scale's *Import test cases* page,
+Qase's *Qase CSV* help articles and template). Try a small import first: a tool's own
+settings (custom fields, priorities, required fields) can need a change in its wizard.
 
 Each result is also added to the **History** list in the sidebar, which shows the newest 10.
 **Restore** brings a result back with its project config and requirement, so the Reviewer
@@ -255,7 +282,8 @@ Above the list, narrow it down:
 
 From an open run you can:
 
-- **Download Excel** or **Download Gherkin** again, as for a fresh result.
+- **Download Excel**, **Download Gherkin** or a test management tool's CSV again, as for a
+  fresh result.
 - **Open in the Generator** to put it back in the editable table (like **Restore**).
 - **Delete this run**, or **Clear all history**; both ask before deleting.
 

@@ -363,3 +363,28 @@ def test_an_unreadable_upload_shows_an_error_and_no_generate_button(monkeypatch)
     assert not at.exception
     assert any("Could not read the Word file" in e.value for e in at.error)
     assert not [b for b in at.button if b.key == "generate_sections_btn"]
+
+
+def test_the_edited_set_can_be_downloaded_for_a_test_management_tool(monkeypatch):
+    import core.tm_export_widget
+
+    calls = []
+    real_export = core.tm_export_widget.export_for_tool
+
+    def _spy(tool, result, file_stem):
+        calls.append((tool, result, file_stem))
+        return real_export(tool, result, file_stem)
+
+    monkeypatch.setattr(core.tm_export_widget, "export_for_tool", _spy)
+    at = _run_generation(monkeypatch)
+    at.selectbox(key="export_tool").set_value("qase").run(timeout=30)
+
+    assert not at.exception
+    tool, result, stem = calls[-1]
+    assert tool == "qase"
+    assert [case["test_id"] for case in result["test_cases"]] == [
+        case["test_id"] for case in FAKE_RESULT["test_cases"]
+    ]
+    assert stem.startswith("testcases_")
+    labels = [button.proto.label for button in at.get("download_button")]
+    assert "⬇️ Download Qase (CSV)" in labels

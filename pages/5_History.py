@@ -19,6 +19,7 @@ from core.history_store import (
     provider_and_model,
 )
 from core.result_utils import find_incomplete_rows, records_for_editor
+from core.tm_export_widget import render_tm_export
 
 # TESTCASE_HISTORY_DIR may be set in .env, and this page can be the first one opened.
 load_dotenv()
@@ -213,7 +214,7 @@ if open_questions:
 
 export_stem = f"testcases_{entry['project_name'].replace(' ', '_')}_{entry_id[:15]}"
 export_disabled = not test_cases or bool(find_incomplete_rows(test_cases))
-excel_column, gherkin_column, open_column = st.columns(3)
+excel_column, gherkin_column, tool_column, open_column = st.columns(4)
 excel_column.download_button(
     "⬇️ Download Excel",
     data=export_to_excel(result),
@@ -230,6 +231,7 @@ gherkin_column.download_button(
     disabled=export_disabled,
     key=f"history_gherkin_{entry_id}",
 )
+render_tm_export(tool_column, result, export_stem, export_disabled, key=f"history_tool_{entry_id}")
 if open_column.button(
     "↩️ Open in the Generator",
     key=f"history_open_{entry_id}",

@@ -8,6 +8,15 @@
   **Revision**. The list shows how many runs match, and the run to open is picked from the
   matches. Runs saved before this version get their kind from their source and note.
 
+- **Screenshots as input.** On the Generator's **Paste text** tab, attach up to 5
+  screenshots of the screen under test (PNG or JPEG, 5 MB each, 15 MB together) with the
+  requirement. The AI gets them as images and writes test cases that use the fields,
+  labels, buttons and messages they show; where they disagree with the requirement, the
+  requirement wins and the difference becomes an open question. Files are checked by their
+  content before anything is sent, and a model known to read text only is refused with a
+  clear message. Works with Claude, OpenAI, Gemini and OpenAI-compatible servers whose
+  model reads images.
+
 ## 0.9.0 - 2026-11-26
 
 - **Test data sets** for data-driven testing. Under the Generator's table, pick a test case

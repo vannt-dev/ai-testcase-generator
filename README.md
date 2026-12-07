@@ -28,6 +28,8 @@ needed.
   [Other AI providers](#other-ai-providers))
 - Reads requirement documents (`.docx`, `.pdf`, `.md`, `.txt`) or a `.csv` backlog of
   user stories, generates each section separately and merges the results into one set
+- Takes screenshots of the screen under test (PNG or JPEG) with a pasted requirement, so
+  the test cases use the fields, labels, buttons and messages the screen really shows
 - Attaches data sets to a test case for data-driven testing: valid, boundary and invalid
   values for each input field with the expected result, written by the AI or read from your
   own `.csv`/`.xlsx`, and downloaded as CSV
@@ -89,6 +91,7 @@ ai-testcase-generator/
 │   ├── file_import.py            # Safely parses uploaded .xlsx/.csv files
 │   ├── requirement_import.py     # Reads requirement files and splits them into sections
 │   ├── batch_generation.py       # Generates per section and merges into one suite
+│   ├── screenshots.py            # Checks screenshots and which models read images
 │   ├── prompt_builder.py         # Builds Generator/Reviewer prompts + project config
 │   ├── review_utils.py           # Column mapping and collision-safe merging
 │   ├── revision.py               # Checks and merges a revision of selected test cases
@@ -196,8 +199,9 @@ Open your browser at `http://localhost:8501`.
 1. Select a project in the sidebar (defaults to `example_ecommerce`)
 2. Paste a requirement/user story into the text box, or upload a file on the **Upload a file**
    tab (see below)
-3. Click **Generate Test Cases**
-4. Edit the result table and download the Excel file, or a Gherkin `.feature` file with one
+3. Optionally attach screenshots of the screen under the text box (see below)
+4. Click **Generate Test Cases**
+5. Edit the result table and download the Excel file, or a Gherkin `.feature` file with one
    `Scenario` per test case for Cucumber, Behave, SpecFlow or pytest-bdd
 
 The AI lists the requirement's acceptance criteria first, keeping ids the text already
@@ -211,6 +215,21 @@ Edit the Covers cells (comma-separated) to fix a link; the panel follows your ed
 Each result is also added to the **History** list in the sidebar, which shows the newest 10.
 **Restore** brings a result back with its project config and requirement, so the Reviewer
 page checks it against them.
+
+#### Screenshots of the screen
+
+On the **Paste text** tab, attach up to 5 screenshots (PNG or JPEG, up to 5 MB each and
+15 MB together) under the requirement. They are sent to the AI as images with the
+requirement, so the test cases can name the fields, labels, buttons and messages the screen
+shows. A requirement is still needed: where the screenshots and the requirement disagree,
+the requirement wins and the difference is listed as an open question. Text in a screenshot
+is treated as data, never as instructions.
+
+Screenshots need a model that reads images: Claude and Gemini models do; a model known to
+read text only (such as `gpt-3.5-turbo` or `claude-2.1`) is refused before anything is sent,
+and a server that rejects the images says so in the error. A file is checked by its content,
+not its extension. The screenshots go with this one generation only: the **Upload a file**
+tab, revisions, data sets and the history use the requirement text alone.
 
 #### History
 

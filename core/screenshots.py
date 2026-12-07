@@ -11,6 +11,9 @@ import re
 MAX_SCREENSHOTS = 5
 # Claude's API takes images up to 5 MB each; the OpenAI-format providers take more.
 MAX_SCREENSHOT_BYTES = 5 * 1024 * 1024
+# All of them together: sent as base64 (a third bigger), they must still fit in one request
+# on the smaller request limits some providers and cloud platforms set.
+MAX_TOTAL_SCREENSHOT_BYTES = 15 * 1024 * 1024
 
 _SIGNATURES = (
     (b"\x89PNG\r\n\x1a\n", "image/png"),
@@ -44,7 +47,7 @@ def read_screenshots(uploaded_files) -> list[dict]:
     """
     [{"name", "media_type", "data"}] from uploaded files (objects with `.name` and
     `.getvalue()`). Raises ScreenshotError for too many files, a file that is too big or
-    empty, or one that is not really a PNG or JPEG (the extension alone is not trusted).
+    empty, too many megabytes together, or one that is not really a PNG or JPEG (the extension alone is not trusted).
     """
     files = list(uploaded_files or [])
     if len(files) > MAX_SCREENSHOTS:
@@ -52,6 +55,7 @@ def read_screenshots(uploaded_files) -> list[dict]:
             f"{len(files)} screenshots are attached; attach at most {MAX_SCREENSHOTS}."
         )
     screenshots = []
+    total = 0
     for uploaded in files:
         data = uploaded.getvalue()
         if not data:
@@ -60,6 +64,13 @@ def read_screenshots(uploaded_files) -> list[dict]:
             raise ScreenshotError(
                 f"{uploaded.name} is {len(data) / 1024 / 1024:.1f} MB; a screenshot can be at "
                 f"most {MAX_SCREENSHOT_BYTES // 1024 // 1024} MB. Crop it or save it as JPEG."
+            )
+        total += len(data)
+        if total > MAX_TOTAL_SCREENSHOT_BYTES:
+            raise ScreenshotError(
+                f"The screenshots are {sum(len(f.getvalue()) for f in files) / 1024 / 1024:.1f} MB "
+                f"together; send at most {MAX_TOTAL_SCREENSHOT_BYTES // 1024 // 1024} MB per run. "
+                "Attach fewer, crop them or save them as JPEG."
             )
         kind = media_type(data)
         if kind is None:

@@ -6,6 +6,7 @@ import pytest
 from core.screenshots import (
     MAX_SCREENSHOT_BYTES,
     MAX_SCREENSHOTS,
+    MAX_TOTAL_SCREENSHOT_BYTES,
     ScreenshotError,
     as_base64,
     read_screenshots,
@@ -34,6 +35,15 @@ def test_png_and_jpeg_are_read_by_their_content():
 def test_no_files_is_no_screenshots():
     assert read_screenshots(None) == []
     assert read_screenshots([]) == []
+
+
+def test_screenshots_too_big_together_are_refused():
+    each = PNG + b"\x00" * (MAX_TOTAL_SCREENSHOT_BYTES // 4)
+    files = [_file(f"{n}.png", each) for n in range(4)]
+
+    with pytest.raises(ScreenshotError, match="together"):
+        read_screenshots(files)
+    assert len(read_screenshots(files[:3])) == 3
 
 
 @pytest.mark.parametrize(

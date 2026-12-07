@@ -143,8 +143,33 @@ def test_the_excel_download_holds_the_saved_cases(isolated_history_dir):
     assert [button.proto.label for button in buttons] == [
         "⬇️ Download Excel",
         "⬇️ Download Gherkin (.feature)",
+        "⬇️ Download TestRail (CSV)",
     ]
     assert not any(button.proto.disabled for button in buttons)
+
+
+def test_a_run_can_be_downloaded_for_a_test_management_tool(isolated_history_dir):
+    import core.tm_export_widget
+
+    entry_id = _save(isolated_history_dir, 1)
+    calls = []
+    real_export = core.tm_export_widget.export_for_tool
+
+    def _spy(tool, result, file_stem):
+        calls.append((tool, result, file_stem))
+        return real_export(tool, result, file_stem)
+
+    with patch.object(core.tm_export_widget, "export_for_tool", _spy):
+        at = _open_page()
+        at.selectbox(key=f"history_tool_{entry_id}_tool").set_value("xray").run(timeout=30)
+
+    assert not at.exception
+    tool, result, stem = calls[-1]
+    assert tool == "xray"
+    assert result["test_cases"][0]["test_id"] == "TC_001"
+    assert stem.startswith("testcases_Shop_")
+    labels = [button.proto.label for button in at.get("download_button")]
+    assert "⬇️ Download Xray for Jira (CSV)" in labels
 
 
 def test_delete_asks_first_then_removes_only_that_run(isolated_history_dir):

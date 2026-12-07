@@ -35,6 +35,7 @@ from core.batch_generation import MAX_SECTIONS_PER_RUN, generate_section, merge_
 from core.excel_exporter import export_to_excel
 from core.gherkin_exporter import export_to_gherkin
 from core.history_filter import KIND_FILE, KIND_PASTED, KIND_REVISION
+from core.tm_export_widget import render_tm_export
 from core.history_store import (
     DEFAULT_KEEP,
     clear_entries,
@@ -1056,7 +1057,7 @@ if "last_result" in st.session_state:
         export_project_name = st.session_state.get("last_project_name", "project")
         export_disabled = bool(incomplete_rows) or not edited_test_cases
         export_file_stem = f"testcases_{export_project_name.replace(' ', '_')}"
-        excel_column, gherkin_column = st.columns(2)
+        excel_column, gherkin_column, tool_column = st.columns(3)
         excel_column.download_button(
             "⬇️ Download Excel",
             data=excel_bytes,
@@ -1073,6 +1074,9 @@ if "last_result" in st.session_state:
             help="One Scenario per test case: precondition as Given, steps as When, "
             "expected result as Then. Tagged with test id, module, priority, type, platform "
             "and the acceptance criteria it covers.",
+        )
+        render_tm_export(
+            tool_column, edited_result, export_file_stem, export_disabled, key="export"
         )
 
         _render_revision(result, edited_test_cases)

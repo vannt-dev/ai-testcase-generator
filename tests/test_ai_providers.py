@@ -376,3 +376,19 @@ def test_a_known_text_only_openai_model_is_refused_before_any_request(serve):
     with pytest.raises(ValueError, match="'gpt-3.5-turbo' of OpenAI does not read images"):
         client.generate_test_cases("S", "R", images=[SCREENSHOT])
     assert server.requests == []
+
+
+def test_compares_requirements_through_a_chat_completions_server(serve):
+    from core.ai_client import RequirementChangeResult
+
+    reply = {"criteria": [{"id": "AC-1", "text": "Log in", "status": "changed"}], "removed": []}
+    server = serve((200, _completion(json.dumps(reply))))
+
+    result = _client(server).compare_requirements(
+        "CHANGE PROMPT", "Old", [{"id": "AC-1", "text": "Sign in"}], "Revised"
+    )
+
+    assert result["criteria"][0]["status"] == "changed"
+    body = server.requests[0]["body"]
+    assert body["response_format"]["json_schema"]["name"] == "RequirementChangeResult"
+    assert body["response_format"]["json_schema"]["schema"] == RequirementChangeResult.model_json_schema()

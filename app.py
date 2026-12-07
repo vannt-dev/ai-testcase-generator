@@ -14,6 +14,7 @@ from dotenv import load_dotenv
 
 from core.prompt_builder import (
     DATA_SET_PROMPT_PATH,
+    REQUIREMENT_CHANGE_PROMPT_PATH,
     REVISE_PROMPT_PATH,
     ProjectConfigError,
     build_system_prompt,
@@ -48,6 +49,17 @@ from core.requirement_import import (
     RequirementImportError,
     Section,
     read_requirement_file,
+)
+from core.requirement_change import (
+    CHANGED,
+    NEW,
+    REMOVED,
+    UNCHANGED,
+    compare_requirement,
+    comparison_from_reply,
+    no_comparison_reason,
+    requirement_diff,
+    revision_note,
 )
 from core.revision import apply_revision, revisable_ids
 from core.screenshots import (
@@ -84,6 +96,7 @@ def _clear_result_widgets() -> None:
     """Forget the table edits and any revision of the set that is about to be replaced."""
     for key in (
         "test_case_editor", "pending_revision", "revise_selection", "revise_note", "data_set_case",
+        "requirement_change",
     ):
         st.session_state.pop(key, None)
 
@@ -335,8 +348,14 @@ def _revise_selected(result: dict, test_cases: list[dict], selected_ids: list[st
 
 def _render_revision(result: dict, test_cases: list[dict]) -> None:
     """Select cases, describe the change, then accept or discard the AI's rewrite."""
+    prefill = st.session_state.pop("revise_prefill", None)
+    if prefill:
+        # Set by "Revise with AI" of a requirement change, before these widgets are drawn.
+        st.session_state["revise_selection"] = prefill["selection"]
+        st.session_state["revise_note"] = prefill["note"]
     with st.expander(
-        "✍️ Revise selected test cases with AI", expanded="pending_revision" in st.session_state
+        "✍️ Revise selected test cases with AI",
+        expanded="pending_revision" in st.session_state or bool(prefill),
     ):
         st.caption(
             "Pick test cases, say what should change (for example \"add negative cases for an "
@@ -535,6 +554,256 @@ def _render_data_sets(result: dict, test_cases: list[dict]) -> None:
             st.rerun()
 
 
+def _revised_requirement_text() -> str:
+    """The revised requirement: the uploaded document if there is one, else the pasted text."""
+    uploaded = st.session_state.get("change_file")
+    if uploaded is not None:
+        sections = read_requirement_file(uploaded, MAX_REQUIREMENT_CHARS)
+        return "\n\n".join(f"{section.title}\n{section.text}" for section in sections)
+    return str(st.session_state.get("change_text") or "")
+
+
+def _compare_with_ai(result: dict, revised_text: str) -> dict | None:
+    """The optional AI step: match the criteria by meaning. An error is shown; None then."""
+    client = _new_client()
+    if client is None:
+        return None
+    system_prompt = build_system_prompt(
+        st.session_state["last_config"], REQUIREMENT_CHANGE_PROMPT_PATH
+    )
+    with st.status("AI is comparing the two requirements...", expanded=False) as status:
+        try:
+            reply = client.compare_requirements(
+                system_prompt,
+                st.session_state.get("last_requirement_text", ""),
+                result.get("acceptance_criteria", []),
+                revised_text,
+                MAX_REQUIREMENT_CHARS,
+            )
+            comparison = comparison_from_reply(result, reply)
+        except ValueError as e:
+            status.update(label="Comparison failed", state="error", expanded=True)
+            st.error(f"Could not compare the requirements: {e} Nothing was changed.")
+            return None
+        status.update(label="Comparison ready", state="complete")
+    comparison["open_questions"] = reply.get("open_questions", [])
+    comparison["usage"] = reply.get("usage", {})
+    return comparison
+
+
+def _adopt_revised_requirement(result: dict, test_cases: list[dict], change: dict) -> None:
+    """
+    Make the revised requirement and its criteria the current set's, and mark the affected
+    cases for review. Kept in the history like a revision, so Restore undoes it.
+    """
+    comparison = change["comparison"]
+    adopted = build_edited_result(result, test_cases)
+    adopted["acceptance_criteria"] = [dict(item) for item in comparison["new_criteria"]]
+    marks = dict(adopted.get("needs_review") or {})
+    reasons = {row["id"]: row["status"].lower() for row in comparison["criteria"]}
+    for test_id, criterion_ids in comparison["affected"].items():
+        marks[test_id] = "; ".join(f"{item} {reasons[item]}" for item in criterion_ids)
+    adopted["needs_review"] = marks
+    questions = adopted["summary"]["open_questions"] + comparison.get("open_questions", [])
+    adopted["summary"]["open_questions"] = list(dict.fromkeys(questions))
+    changed = sum(row["status"] != UNCHANGED for row in comparison["criteria"])
+    note = (
+        f"Requirement revised: {changed} criteria changed, removed or new; "
+        f"{len(comparison['affected'])} test case(s) marked for review."
+    )
+    _store_result(
+        adopted, st.session_state["last_config"], change["text"], note, note=note, kind=KIND_REVISION
+    )
+
+
+def _render_requirement_change(result: dict, test_cases: list[dict]) -> None:
+    """A revised requirement: which criteria changed, which cases that touches, and what to do."""
+    marks = result.get("needs_review") or {}
+    with st.expander(
+        "📝 Requirement changed? Find the affected test cases",
+        expanded="requirement_change" in st.session_state,
+    ):
+        st.caption(
+            "Paste or upload the whole revised requirement. Its acceptance criteria are "
+            "compared with the ones this set was written against (and the Covers in the table "
+            "as it is now): the test cases that cover a changed or removed criterion are "
+            "affected, and new criteria with no test case are listed. When the revised text "
+            "lists its criteria with the set's ids (AC-1: ...), the comparison needs no AI; "
+            "otherwise the AI can match them by meaning."
+        )
+        if marks:
+            st.caption(
+                "Marked for review: " + ", ".join(f"{key} ({value})" for key, value in marks.items())
+            )
+            if st.button("Clear the review marks", key="change_clear_marks_btn"):
+                # Keep the table's edits: they become the set, then the editor starts afresh.
+                st.session_state["last_result"] = {
+                    **build_edited_result(result, test_cases),
+                    "needs_review": {},
+                }
+                st.session_state.pop("test_case_editor", None)
+                st.rerun()
+        if not result.get("acceptance_criteria"):
+            st.info(
+                "This set has no acceptance criteria to compare with, so the affected test cases "
+                "can't be traced. Generate the set again from the revised requirement instead."
+            )
+            return
+        st.text_area("Revised requirement", key="change_text", height=150)
+        st.file_uploader(
+            "Or upload it (.docx, .pdf, .md, .txt)", type=["docx", "pdf", "md", "txt"], key="change_file"
+        )
+        compare_column, ai_column = st.columns(2)
+        compare = compare_column.button("🔍 Compare", key="change_compare_btn")
+        with_ai = ai_column.button(
+            "✨ Match criteria with AI",
+            key="change_ai_btn",
+            help="For a revised text whose criteria have no ids, or were renumbered or reworded. "
+            "The AI says which criteria are the same, changed, removed or new; the affected "
+            "test cases are then found from the Covers links as before.",
+        )
+        if compare or with_ai:
+            _run_comparison(result, test_cases, with_ai)
+
+        change = st.session_state.get("requirement_change")
+        if change:
+            _render_comparison(result, test_cases, change)
+
+
+def _run_comparison(result: dict, test_cases: list[dict], with_ai: bool) -> None:
+    """Compare the set with the revised requirement; keep the outcome, or say why there is none."""
+    st.session_state.pop("requirement_change", None)
+    try:
+        revised_text = _revised_requirement_text().strip()
+    except RequirementImportError as e:
+        st.error(str(e))
+        return
+    if not revised_text:
+        st.warning("Paste or upload the revised requirement first.")
+        return
+    if len(revised_text) > MAX_REQUIREMENT_CHARS:
+        st.error(
+            f"The revised requirement is too long ({len(revised_text):,} characters, limit "
+            f"{MAX_REQUIREMENT_CHARS:,})."
+        )
+        return
+    # The set as the table shows it: Covers edited there, and rows added there, count.
+    edited = build_edited_result(result, test_cases)
+    if with_ai:
+        comparison = _compare_with_ai(edited, revised_text)
+    else:
+        comparison = compare_requirement(edited, revised_text)
+        if comparison is None:
+            st.warning(no_comparison_reason(edited, revised_text))
+            diff = requirement_diff(st.session_state.get("last_requirement_text", ""), revised_text)
+            if diff:
+                st.caption("Lines that changed in the requirement:")
+                st.code("\n".join(diff), language="diff")
+    if comparison is not None:
+        st.session_state["requirement_change"] = {
+            "text": revised_text,
+            "comparison": comparison,
+            "base": test_cases,
+            "by_ai": with_ai,
+        }
+
+
+def _render_comparison(result: dict, test_cases: list[dict], change: dict) -> None:
+    """The criteria that changed, the affected cases, and the buttons to mark or revise them."""
+    comparison = change["comparison"]
+    counts = {status: 0 for status in (CHANGED, REMOVED, NEW, UNCHANGED)}
+    for row in comparison["criteria"]:
+        counts[row["status"]] += 1
+    st.markdown(
+        f"**Criteria: {counts[CHANGED]} changed, {counts[REMOVED]} removed, {counts[NEW]} new, "
+        f"{counts[UNCHANGED]} unchanged**" + (" (matched by the AI)" if change["by_ai"] else "")
+    )
+    st.dataframe(
+        pd.DataFrame(
+            [
+                {
+                    "Criterion": row["id"],
+                    "Status": row["status"],
+                    "Before": row["old_text"],
+                    "After": row["new_text"],
+                    "Test IDs": ", ".join(row["test_ids"]),
+                }
+                for row in comparison["criteria"]
+            ]
+        ),
+        width="stretch",
+        hide_index=True,
+    )
+    removed = [row["id"] for row in comparison["criteria"] if row["status"] == REMOVED]
+    if removed and not change["by_ai"]:
+        st.caption(
+            ", ".join(removed)
+            + (" is" if len(removed) == 1 else " are")
+            + " not in the revised text, so counted as removed. If you pasted only part of the "
+            "requirement, paste all of it and compare again."
+        )
+    if comparison.get("ignored"):
+        st.caption(
+            "Not compared, since this set's criteria use other id prefixes: "
+            + ", ".join(comparison["ignored"])
+            + ". If one is a new criterion, use **Match criteria with AI**, or give it the "
+            "set's prefix."
+        )
+    affected = comparison["affected"]
+    if affected:
+        st.warning(
+            "Affected test cases: "
+            + ", ".join(f"{test_id} ({', '.join(ids)})" for test_id, ids in affected.items())
+        )
+    else:
+        st.success("No test case covers a changed or removed criterion.")
+    if comparison["uncovered_new"]:
+        st.warning("New criteria with no test case: " + ", ".join(comparison["uncovered_new"]))
+    for question in comparison.get("open_questions", []):
+        st.markdown(f"- ❓ {question}")
+    diff = requirement_diff(st.session_state.get("last_requirement_text", ""), change["text"])
+    if diff:
+        st.caption("Lines that changed in the requirement:")
+        st.code("\n".join(diff), language="diff")
+
+    stale = change["base"] != test_cases
+    if stale:
+        st.warning("The table changed after this comparison. Compare again.")
+    st.caption(
+        "**Mark affected cases** keeps the table as it is, makes the revised requirement and "
+        "its criteria the set's, and adds a Needs review column (also in the Excel file). "
+        "**Revise with AI** does the same, then selects the affected test cases (up to "
+        f"{MAX_REVISION_CASES}) in **Revise selected test cases with AI** with a note that "
+        "describes the change and asks for cases for the new criteria; you check the AI's "
+        "proposal there before it replaces anything."
+    )
+    mark_column, revise_column, discard_column = st.columns(3)
+    if mark_column.button("🏷️ Mark affected cases", key="change_mark_btn", type="primary", disabled=stale):
+        _adopt_revised_requirement(result, test_cases, change)
+        st.rerun()
+    if revise_column.button(
+        "✍️ Revise with AI",
+        key="change_revise_btn",
+        disabled=stale or not affected,
+        help=None
+        if affected
+        else "No test case is affected. To add cases for the new criteria, select related "
+        "cases in Revise selected test cases with AI.",
+    ):
+        selection = [test_id for test_id in affected if test_id in revisable_ids(test_cases)]
+        note = revision_note(comparison)
+        _adopt_revised_requirement(result, test_cases, change)
+        # Filled in when the revision box is drawn on the next run: its widgets exist by now.
+        st.session_state["revise_prefill"] = {
+            "selection": selection[:MAX_REVISION_CASES],
+            "note": note,
+        }
+        st.rerun()
+    if discard_column.button("Discard", key="change_discard_btn"):
+        st.session_state.pop("requirement_change", None)
+        st.rerun()
+
+
 paste_tab, upload_tab = st.tabs(["📋 Paste text", "📄 Upload a file"])
 
 with paste_tab:
@@ -698,6 +967,12 @@ if "last_result" in st.session_state:
         st.caption("You can edit cells directly, add or delete rows before downloading the Excel file.")
 
         df = pd.DataFrame(records_for_editor(test_cases))
+        needs_review = result.get("needs_review") or {}
+        if needs_review:
+            # Shown, not edited: the marks follow their test id (Clear them below).
+            df["needs_review"] = [
+                needs_review.get(str(case.get("test_id") or "").strip(), "") for case in test_cases
+            ]
         edited_df = st.data_editor(
             df,
             key="test_case_editor",
@@ -718,6 +993,11 @@ if "last_result" in st.session_state:
                 ),
                 "platform": st.column_config.SelectboxColumn(
                     "Platform", options=PLATFORM_OPTIONS, required=True
+                ),
+                "needs_review": st.column_config.TextColumn(
+                    "Needs review",
+                    disabled=True,
+                    help="Marked when a requirement change touched a criterion this case covers.",
                 ),
                 "covers": st.column_config.TextColumn(
                     "Covers",
@@ -797,6 +1077,7 @@ if "last_result" in st.session_state:
 
         _render_revision(result, edited_test_cases)
         _render_data_sets(result, edited_test_cases)
+        _render_requirement_change(result, edited_test_cases)
 
     summary = result.get("summary", {})
     open_questions = summary.get("open_questions", [])

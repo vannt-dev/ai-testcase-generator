@@ -113,3 +113,25 @@ def test_export_with_no_test_cases_still_produces_file():
     wb = load_workbook(io.BytesIO(excel_bytes))
     ws = wb["Test Cases"]
     assert ws.max_row == 1  # header row only
+
+
+def test_cases_marked_by_a_requirement_change_get_a_needs_review_column():
+    result = copy.deepcopy(SAMPLE_RESULT)
+    second = {**result["test_cases"][0], "test_id": "TC_LOGIN_002"}
+    result["test_cases"].append(second)
+    result["needs_review"] = {"TC_LOGIN_002": "AC-2 changed"}
+
+    sheet = load_workbook(io.BytesIO(export_to_excel(result)))["Test Cases"]
+
+    headers = [cell.value for cell in sheet[1]]
+    assert headers[-1] == "Needs review"
+    column = len(headers)
+    assert sheet.cell(row=2, column=column).value is None
+    assert sheet.cell(row=3, column=column).value == "AC-2 changed"
+    assert sheet.cell(row=3, column=column).fill.start_color.rgb.endswith("FFEB9C")
+
+
+def test_no_needs_review_column_without_marks():
+    sheet = load_workbook(io.BytesIO(export_to_excel(copy.deepcopy(SAMPLE_RESULT))))["Test Cases"]
+
+    assert "Needs review" not in [cell.value for cell in sheet[1]]

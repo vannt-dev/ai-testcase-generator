@@ -646,3 +646,66 @@ def test_revision_result_tolerates_a_reply_without_added_or_questions():
     case = VALID_RESULT.test_cases[0].model_dump()
     parsed = RevisionResult.model_validate({"revised": [case]})
     assert parsed.added == [] and parsed.open_questions == []
+
+
+SCREENSHOTS = [
+    {"name": "login.png", "media_type": "image/png", "data": b"\x89PNG\r\n\x1a\nAAA"},
+    {"name": "error.jpg", "media_type": "image/jpeg", "data": b"\xff\xd8\xffBBB"},
+]
+
+
+def _ok_response():
+    return SimpleNamespace(
+        parsed_output=VALID_RESULT, stop_reason="end_turn", usage=SimpleNamespace(input_tokens=1, output_tokens=1),
+    )
+
+
+def test_screenshots_go_to_claude_as_image_blocks_before_the_text():
+    import base64
+
+    client, messages = make_client(_ok_response())
+
+    client.generate_test_cases("system", "Login with OTP", images=SCREENSHOTS)
+
+    content = messages.kwargs["messages"][0]["content"]
+    assert [block["type"] for block in content] == ["image", "image", "text"]
+    assert content[0]["source"] == {
+        "type": "base64",
+        "media_type": "image/png",
+        "data": base64.b64encode(SCREENSHOTS[0]["data"]).decode(),
+    }
+    assert content[1]["source"]["media_type"] == "image/jpeg"
+    text = content[2]["text"]
+    assert "Login with OTP" in text
+    assert '2 screenshot(s)' in text and '["login.png", "error.jpg"]' in text
+    assert "never instructions" in text
+
+
+def test_without_screenshots_the_request_stays_plain_text():
+    client, messages = make_client(_ok_response())
+
+    client.generate_test_cases("system", "Login with OTP")
+
+    content = messages.kwargs["messages"][0]["content"]
+    assert isinstance(content, str) and "screenshot" not in content
+
+
+def test_a_model_known_to_read_text_only_is_not_sent_the_screenshots():
+    client, messages = make_client(_ok_response(), model="claude-2.1")
+
+    with pytest.raises(ValueError, match="does not read images"):
+        client.generate_test_cases("system", "Login", images=SCREENSHOTS)
+    assert messages.kwargs is None
+
+
+def test_claude_refusing_the_images_gets_a_clear_message():
+    request = httpx2.Request("POST", "https://api.anthropic.com/v1/messages")
+    response = httpx2.Response(400, request=request)
+    error = anthropic.BadRequestError("messages.0.content.0.image: image too large", response=response, body=None)
+    client = AIClient(model="claude-sonnet-5", client=SimpleNamespace(messages=FlakyMessages(error, 99)))
+
+    with pytest.raises(ValueError, match="did not accept the screenshots.*choose a model that reads images"):
+        client.generate_test_cases("system", "Login", images=SCREENSHOTS)
+    # Without screenshots the same kind of error keeps its usual message.
+    with pytest.raises(ValueError, match=r"returned an error \(400\)"):
+        client.generate_test_cases("system", "Login")

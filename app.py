@@ -50,6 +50,12 @@ from core.requirement_import import (
     read_requirement_file,
 )
 from core.revision import apply_revision, revisable_ids
+from core.screenshots import (
+    MAX_SCREENSHOT_BYTES,
+    MAX_SCREENSHOTS,
+    ScreenshotError,
+    read_screenshots,
+)
 from core.version import __version__
 from core.result_utils import (
     PLATFORM_OPTIONS,
@@ -537,6 +543,29 @@ with paste_tab:
         height=250,
         placeholder="E.g.: As a user, I want to log in with my phone number and OTP so that...",
     )
+    screenshot_files = st.file_uploader(
+        "🖼️ Screenshots of the screen (optional)",
+        type=["png", "jpg", "jpeg"],
+        accept_multiple_files=True,
+        key="requirement_screenshots",
+        help=f"Up to {MAX_SCREENSHOTS} PNG or JPEG images, "
+        f"{MAX_SCREENSHOT_BYTES // 1024 // 1024} MB each. They are sent to the AI with the "
+        "requirement, so the test cases can use the fields, labels, buttons and messages they "
+        "show. Needs a model that reads images.",
+    )
+    screenshots: list[dict] = []
+    screenshot_error = ""
+    try:
+        screenshots = read_screenshots(screenshot_files)
+    except ScreenshotError as e:
+        screenshot_error = str(e)
+        st.error(screenshot_error)
+    if screenshots:
+        for column, shot in zip(st.columns(len(screenshots)), screenshots):
+            try:
+                column.image(shot["data"], caption=shot["name"], width=160)
+            except Exception:  # a damaged file: no preview, the AI provider decides
+                column.caption(f"{shot['name']} (no preview)")
 
     generate_btn = st.button("🚀 Generate Test Cases", type="primary", key="generate_btn")
 
@@ -628,6 +657,10 @@ if generate_btn:
         )
         st.stop()
 
+    if screenshot_error:
+        st.warning("Fix or remove the screenshots first (see the message above).")
+        st.stop()
+
     client = _new_client()
     if client is None:
         st.stop()
@@ -640,7 +673,9 @@ if generate_btn:
     start_time = time.time()
     with st.status("AI is analyzing the requirement and generating test cases...", expanded=False) as status:
         try:
-            result = client.generate_test_cases(system_prompt, requirement_text)
+            # Screenshots only when there are some: the call stays plain text without them.
+            image_args = {"images": screenshots} if screenshots else {}
+            result = client.generate_test_cases(system_prompt, requirement_text, **image_args)
         except ValueError as e:
             status.update(label="Generation failed", state="error", expanded=True)
             st.error(f"Error calling the AI: {e}")

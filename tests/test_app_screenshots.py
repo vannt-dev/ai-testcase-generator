@@ -65,6 +65,19 @@ def test_without_screenshots_the_call_has_no_images(monkeypatch):
     assert "images" not in mocked.call_args.kwargs
 
 
+def test_a_png_that_cannot_be_decoded_does_not_break_the_page(monkeypatch):
+    at = _app(monkeypatch)
+    broken = b"\x89PNG\r\n\x1a\n" + b"\x00" * 16
+    at.file_uploader(key="requirement_screenshots").upload("broken.png", broken, "image/png").run(
+        timeout=30
+    )
+
+    mocked = _generate(at)
+
+    assert not at.exception
+    assert mocked.call_args.kwargs["images"][0]["name"] == "broken.png"
+
+
 def test_a_file_that_is_not_an_image_is_refused_before_any_ai_call(monkeypatch):
     at = _app(monkeypatch)
     at.file_uploader(key="requirement_screenshots").upload(

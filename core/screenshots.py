@@ -9,7 +9,8 @@ import base64
 import re
 
 MAX_SCREENSHOTS = 5
-# Claude's API takes images up to 5 MB each; the OpenAI-format providers take more.
+# The Claude API takes up to 10 MB per image once base64-encoded (a third bigger), so 5 MB
+# of file stays under it with room to spare.
 MAX_SCREENSHOT_BYTES = 5 * 1024 * 1024
 # All of them together: sent as base64 (a third bigger), they must still fit in one request
 # on the smaller request limits some providers and cloud platforms set.

@@ -562,7 +562,10 @@ with paste_tab:
         st.error(screenshot_error)
     if screenshots:
         for column, shot in zip(st.columns(len(screenshots)), screenshots):
-            column.image(shot["data"], caption=shot["name"], width=160)
+            try:
+                column.image(shot["data"], caption=shot["name"], width=160)
+            except Exception:  # a damaged file: no preview, the AI provider decides
+                column.caption(f"{shot['name']} (no preview)")
 
     generate_btn = st.button("🚀 Generate Test Cases", type="primary", key="generate_btn")
 

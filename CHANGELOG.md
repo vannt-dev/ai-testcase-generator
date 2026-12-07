@@ -7,7 +7,6 @@
   a first and last day; or pick the kinds to show: **Pasted text**, **Uploaded file** or
   **Revision**. The list shows how many runs match, and the run to open is picked from the
   matches. Runs saved before this version get their kind from their source and note.
-
 - **Screenshots as input.** On the Generator's **Paste text** tab, attach up to 5
   screenshots of the screen under test (PNG or JPEG, 5 MB each, 15 MB together) with the
   requirement. The AI gets them as images and writes test cases that use the fields,

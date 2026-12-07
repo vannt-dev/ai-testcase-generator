@@ -57,6 +57,7 @@ from core.requirement_change import (
     UNCHANGED,
     compare_requirement,
     comparison_from_reply,
+    no_comparison_reason,
     requirement_diff,
     revision_note,
 )
@@ -610,7 +611,9 @@ def _adopt_revised_requirement(result: dict, test_cases: list[dict], change: dic
         f"Requirement revised: {changed} criteria changed, removed or new; "
         f"{len(comparison['affected'])} test case(s) marked for review."
     )
-    _store_result(adopted, st.session_state["last_config"], change["text"], note, note=note)
+    _store_result(
+        adopted, st.session_state["last_config"], change["text"], note, note=note, kind=KIND_REVISION
+    )
 
 
 def _render_requirement_change(result: dict, test_cases: list[dict]) -> None:
@@ -621,11 +624,12 @@ def _render_requirement_change(result: dict, test_cases: list[dict]) -> None:
         expanded="requirement_change" in st.session_state,
     ):
         st.caption(
-            "Paste or upload the revised requirement. Its acceptance criteria are compared with "
-            "the ones this set was written against: the test cases that cover a changed or "
-            "removed criterion are affected, and new criteria with no test case are listed. "
-            "When the revised text lists its criteria with ids (AC-1: ...), the comparison "
-            "needs no AI; otherwise the AI can match them by meaning."
+            "Paste or upload the whole revised requirement. Its acceptance criteria are "
+            "compared with the ones this set was written against (and the Covers in the table "
+            "as it is now): the test cases that cover a changed or removed criterion are "
+            "affected, and new criteria with no test case are listed. When the revised text "
+            "lists its criteria with the set's ids (AC-1: ...), the comparison needs no AI; "
+            "otherwise the AI can match them by meaning."
         )
         if marks:
             st.caption(
@@ -683,16 +687,14 @@ def _run_comparison(result: dict, test_cases: list[dict], with_ai: bool) -> None
             f"{MAX_REQUIREMENT_CHARS:,})."
         )
         return
+    # The set as the table shows it: Covers edited there, and rows added there, count.
+    edited = build_edited_result(result, test_cases)
     if with_ai:
-        comparison = _compare_with_ai(result, revised_text)
+        comparison = _compare_with_ai(edited, revised_text)
     else:
-        comparison = compare_requirement(result, revised_text)
+        comparison = compare_requirement(edited, revised_text)
         if comparison is None:
-            st.warning(
-                "The revised text lists no criteria with ids (such as \"AC-1: ...\"), so they "
-                "can't be matched without the AI. Use **Match criteria with AI**, or add the ids "
-                "to the text."
-            )
+            st.warning(no_comparison_reason(edited, revised_text))
             diff = requirement_diff(st.session_state.get("last_requirement_text", ""), revised_text)
             if diff:
                 st.caption("Lines that changed in the requirement:")
@@ -732,6 +734,14 @@ def _render_comparison(result: dict, test_cases: list[dict], change: dict) -> No
         width="stretch",
         hide_index=True,
     )
+    removed = [row["id"] for row in comparison["criteria"] if row["status"] == REMOVED]
+    if removed and not change["by_ai"]:
+        st.caption(
+            ", ".join(removed)
+            + (" is" if len(removed) == 1 else " are")
+            + " not in the revised text, so counted as removed. If you pasted only part of the "
+            "requirement, paste all of it and compare again."
+        )
     affected = comparison["affected"]
     if affected:
         st.warning(

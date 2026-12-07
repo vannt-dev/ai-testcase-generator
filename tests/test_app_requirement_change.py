@@ -5,6 +5,8 @@ from pathlib import Path
 from unittest.mock import patch
 
 import openpyxl
+import pandas as pd
+import streamlit as st
 from streamlit.testing.v1 import AppTest
 
 from core.ai_client import AIClient
@@ -66,6 +68,8 @@ def test_compare_lists_changed_criteria_affected_cases_and_new_criteria(monkeypa
     warnings = [w.value for w in at.warning]
     assert any("Affected test cases: TC_002 (AC-2), TC_003 (AC-3)" in w for w in warnings)
     assert any("New criteria with no test case: AC-4" in w for w in warnings)
+    # A criterion left out of the text counts as removed: the UI says so.
+    assert any("AC-3 is not in the revised text" in c.value for c in at.caption)
     # Nothing changes until the user picks an action.
     assert at.session_state["last_result"]["acceptance_criteria"][2]["id"] == "AC-3"
 
@@ -83,6 +87,7 @@ def test_marking_adopts_the_revised_requirement_and_marks_the_cases(monkeypatch)
     assert "requirement_change" not in at.session_state
     history = at.session_state["history"]
     assert len(history) == 2 and history[-1]["note"].startswith("Requirement revised")
+    assert history[-1]["kind"] == "Revision"
 
     sheet = openpyxl.load_workbook(io.BytesIO(export_to_excel(result)))["Test Cases"]
     headers = [cell.value for cell in sheet[1]]
@@ -169,3 +174,49 @@ def test_a_set_without_criteria_says_why_nothing_can_be_traced(monkeypatch):
 
     assert not at.exception
     assert any("no acceptance criteria to compare with" in info.value for info in at.info)
+
+
+def test_the_comparison_uses_the_table_as_edited(monkeypatch):
+    """Covers edited in the table, and a row added there, count for the affected cases."""
+    real_editor = st.data_editor
+
+    def edited_table(data, **kwargs):
+        table = real_editor(data, **kwargs).copy()
+        table.loc[table["test_id"] == "TC_003", "covers"] = "AC-3, AC-2"
+        added = table[table["test_id"] == "TC_001"].copy()
+        added["test_id"], added["covers"] = "TC_010", "AC-2"
+        return pd.concat([table, added], ignore_index=True)
+
+    at = _generated(monkeypatch)
+    with patch.object(st, "data_editor", side_effect=edited_table):
+        at = _compare(at)
+        comparison = at.session_state["requirement_change"]["comparison"]
+        assert comparison["affected"] == {
+            "TC_002": ["AC-2"],
+            "TC_003": ["AC-2", "AC-3"],
+            "TC_010": ["AC-2"],
+        }
+        at.button(key="change_mark_btn").click().run(timeout=30)
+
+    assert not at.exception
+    assert at.session_state["last_result"]["needs_review"] == {
+        "TC_002": "AC-2 changed",
+        "TC_003": "AC-2 changed; AC-3 removed",
+        "TC_010": "AC-2 changed",
+    }
+
+
+def test_a_partial_paste_is_not_compared_without_the_ai(monkeypatch):
+    at = _compare(_generated(monkeypatch), "AC-2: A wrong OTP shows an error and clears the field")
+
+    assert not at.exception
+    assert "requirement_change" not in at.session_state
+    assert any("whole revised requirement" in w.value for w in at.warning)
+
+
+def test_ids_that_match_none_of_the_sets_are_not_compared_without_the_ai(monkeypatch):
+    at = _compare(_generated(monkeypatch), "REQ-12: Checkout\nPay by card.")
+
+    assert not at.exception
+    assert "requirement_change" not in at.session_state
+    assert any("REQ-12" in w.value and "AC-1" in w.value for w in at.warning)

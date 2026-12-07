@@ -18,12 +18,14 @@
 - **Requirement changed? Find the affected test cases.** Under the Generator's table, paste
   or upload the revised requirement. Its acceptance criteria are compared with the set's:
   each is Unchanged, Changed, Removed or New, the test cases that cover a changed or removed
-  criterion are listed as affected, and new criteria with no test case are listed too. When
-  the revised text lists its criteria with ids (`AC-1: ...`) no AI is needed; otherwise
-  **Match criteria with AI** matches them by meaning (works with every AI provider). **Mark
-  affected cases** adopts the revised requirement and adds a **Needs review** column to the
-  table and the Excel file; **Revise with AI** also selects the affected cases for a
-  revision, with a note describing the change. Both go into the history.
+  criterion (by their Covers in the table as edited) are listed as affected, and new
+  criteria with no test case are listed too. When the revised text lists its criteria with
+  the set's ids (`AC-1: ...`) no AI is needed; a criterion it leaves out counts as removed,
+  so a text that lists fewer than half of the set's criteria, or none of its ids, is left to
+  **Match criteria with AI**, which matches them by meaning (works with every AI provider).
+  **Mark affected cases** adopts the revised requirement and adds a **Needs review** column
+  to the table and the Excel file; **Revise with AI** also selects the affected cases for a
+  revision, with a note describing the change. Both go into the history as revisions.
 
 ## 0.9.0 - 2026-11-26
 

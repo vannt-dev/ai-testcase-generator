@@ -5,8 +5,9 @@ or are new, and which test cases of the current set that touches, through the
 
 The comparison is deterministic when the revised text lists its criteria with
 ids ("AC-1: ...", "- REQ-2 - ...", "| FR-3 | ... |"): each listed criterion is
-matched to the old one with the same id and their texts are compared. When the
-revised text has no ids, an optional AI step proposes the same comparison and
+matched to the old one with the same id and their texts are compared. The text
+is taken as the whole revised requirement, so the deterministic path is refused
+when it looks otherwise (see `_listed_criteria`). When it is refused, an optional AI step proposes the same comparison and
 `comparison_from_reply` checks it before anything uses it.
 """
 from __future__ import annotations
@@ -117,19 +118,72 @@ def compare_criteria(old: list[dict], new: list[dict]) -> list[dict]:
     return rows
 
 
-def compare_requirement(result: dict, revised_text: str) -> dict | None:
+def _id_prefix(criterion_id: str) -> str:
+    return re.match(r"[A-Za-z]*", str(criterion_id)).group(0).upper()
+
+
+def _listed_criteria(result: dict, revised_text: str) -> tuple[list[dict], list[dict], str]:
     """
-    The deterministic comparison of the set's criteria with the ones the revised
-    text lists by id; None when the set has no criteria or the text lists none
-    (the AI step can then match them by meaning).
+    The set's criteria, the ones the revised text lists, and why they cannot be compared
+    without the AI ("" when they can). The text is taken as the whole revised requirement,
+    so a criterion it leaves out counts as removed. To keep a wrong guess from removing
+    criteria, the comparison is refused when:
+
+    - the text lists no criteria with ids;
+    - none of its ids is one of the set's (another id scheme, or renumbered criteria);
+    - it lists fewer than half of the set's criteria (most likely a part of the text).
+
+    Ids with a prefix the set does not use ("REQ-12: Checkout" in a set of AC-1..AC-5) are
+    left out: they are headings or other references, not the set's criteria.
     """
     old = _old_criteria(result)
     if not old:
-        return None
-    new = parse_criteria(revised_text, [item["id"] for item in old])
-    if not new:
+        return old, [], "This set has no acceptance criteria to compare with."
+    listed = parse_criteria(revised_text, [item["id"] for item in old])
+    if not listed:
+        return old, [], (
+            "The revised text lists no criteria with ids (such as \"AC-1: ...\"), so they "
+            "can't be matched without the AI. Use **Match criteria with AI**, or add the ids "
+            "to the text."
+        )
+    prefixes = {_id_prefix(item["id"]) for item in old} - {""}
+    new = [item for item in listed if not prefixes or _id_prefix(item["id"]) in prefixes]
+    old_keys = {_id_key(item["id"]) for item in old}
+    kept = [item["id"] for item in new if _id_key(item["id"]) in old_keys]
+    if not kept:
+        return old, [], (
+            "None of the ids the revised text lists ("
+            + ", ".join(item["id"] for item in listed)
+            + ") is one of the set's ("
+            + ", ".join(item["id"] for item in old)
+            + "), so the criteria can't be matched without the AI. Use **Match criteria with "
+            "AI**, or use the set's ids in the text."
+        )
+    if 2 * len(kept) < len(old):
+        return old, [], (
+            f"The revised text lists only {len(kept)} of the set's {len(old)} criteria ("
+            + ", ".join(kept)
+            + "). Criteria it leaves out would count as removed, so paste the whole revised "
+            "requirement, or use **Match criteria with AI**."
+        )
+    return old, new, ""
+
+
+def compare_requirement(result: dict, revised_text: str) -> dict | None:
+    """
+    The deterministic comparison of the set's criteria with the ones the revised
+    text lists by id; None when they can't be compared without the AI, for the
+    reason `no_comparison_reason` gives (the AI step can then match them by meaning).
+    """
+    old, new, reason = _listed_criteria(result, revised_text)
+    if reason:
         return None
     return impact(result, compare_criteria(old, new))
+
+
+def no_comparison_reason(result: dict, revised_text: str) -> str:
+    """Why `compare_requirement` gives None, as a message for the UI; "" when it does not."""
+    return _listed_criteria(result, revised_text)[2]
 
 
 def impact(result: dict, rows: list[dict]) -> dict:

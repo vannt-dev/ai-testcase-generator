@@ -314,15 +314,21 @@ are what the test cases' **Covers** links point to.
   an id first (`AC-1: ...`, `- AC-2 - ...`, `| AC-3 | ... |`, `REQ-12 ...`; the ids of the
   set and the prefixes AC, REQ, FR, NFR and BR are recognised) and compares each with the
   criterion of the same id: **Unchanged** (the same text, ignoring case and spacing),
-  **Changed**, **Removed** or **New**. When the text lists no ids, it says so and shows the
-  lines that changed.
+  **Changed**, **Removed** or **New**. The text is taken as the whole revised requirement: a
+  criterion it leaves out counts as **Removed**, and the comparison names those. So that a
+  wrong guess removes nothing, Compare stops and points to the AI step when the text lists
+  no ids, when none of its ids is one of the set's (another id scheme or renumbered
+  criteria), or when it lists fewer than half of the set's criteria (most likely only the
+  changed lines were pasted). Ids with a prefix the set does not use (`REQ-12: Checkout` in
+  a set of `AC-1`...`AC-5`) are read as headings, not criteria. When it stops, it says why
+  and shows the lines that changed.
 - **Match criteria with AI** is for a revised text without ids, or with renumbered or
   reworded criteria: the AI gets the old requirement, the old criteria and the revised text,
   and says which criteria are the same, changed, removed or new. A reply that leaves out an
   old criterion, lists one twice or gives a new criterion an old id is shown as an error.
 
-Either way, the test cases that cover a changed or removed criterion are listed as
-**affected**, and new criteria that no test case covers are listed too. Then:
+Either way, the test cases that cover a changed or removed criterion (by their **Covers**
+in the table as it is now, edits and added rows included) are listed as **affected**, and new criteria that no test case covers are listed too. Then:
 
 - **Mark affected cases** makes the revised requirement and its criteria the set's, and
   adds a **Needs review** column to the table and the Excel file ("AC-2 changed",

@@ -10,6 +10,7 @@ from core.requirement_change import (
     compare_criteria,
     compare_requirement,
     comparison_from_reply,
+    no_comparison_reason,
     parse_criteria,
     requirement_diff,
     revision_note,
@@ -113,6 +114,50 @@ def test_a_new_criterion_a_case_already_cites_is_not_uncovered():
 def test_without_old_criteria_or_listed_ids_there_is_no_deterministic_comparison():
     assert compare_requirement({"test_cases": RESULT["test_cases"]}, REVISED) is None
     assert compare_requirement(RESULT, "Users log in with an OTP. Wrong codes show an error.") is None
+    assert "lists no criteria with ids" in no_comparison_reason(RESULT, "Users log in with an OTP.")
+
+
+FIVE = {
+    "acceptance_criteria": [{"id": f"AC-{n}", "text": f"Criterion {n}"} for n in range(1, 6)],
+    "test_cases": [_case(f"TC_00{n}", [f"AC-{n}"]) for n in range(1, 6)],
+}
+
+
+def test_ids_that_match_none_of_the_sets_give_no_deterministic_comparison():
+    # Another id scheme: nothing may be marked removed, nor REQ-12 adopted as a criterion.
+    text = "REQ-12: Checkout\nThe cart is paid by card."
+    assert compare_requirement(FIVE, text) is None
+    reason = no_comparison_reason(FIVE, text)
+    assert "REQ-12" in reason and "AC-1" in reason and "Match criteria with AI" in reason
+
+
+def test_ids_with_another_prefix_than_the_sets_are_left_out():
+    text = "REQ-12: Checkout\n" + "\n".join(f"AC-{n}: Criterion {n}" for n in range(1, 6))
+
+    comparison = compare_requirement(FIVE, text)
+
+    assert [row["id"] for row in comparison["criteria"]] == ["AC-1", "AC-2", "AC-3", "AC-4", "AC-5"]
+    assert {row["status"] for row in comparison["criteria"]} == {UNCHANGED}
+    assert comparison["affected"] == {}
+
+
+def test_a_partial_paste_gives_no_deterministic_comparison():
+    # Only the changed line: the other four criteria must not look removed.
+    text = "AC-2: Criterion 2, now with a limit"
+    assert compare_requirement(FIVE, text) is None
+    reason = no_comparison_reason(FIVE, text)
+    assert "only 1 of the set's 5 criteria" in reason and "whole revised requirement" in reason
+    # Half of them or more listed: the ones left out count as removed.
+    text = "\n".join(f"AC-{n}: Criterion {n}" for n in (1, 2, 4))
+    statuses = {row["id"]: row["status"] for row in compare_requirement(FIVE, text)["criteria"]}
+    assert statuses == {
+        "AC-1": UNCHANGED,
+        "AC-2": UNCHANGED,
+        "AC-4": UNCHANGED,
+        "AC-3": REMOVED,
+        "AC-5": REMOVED,
+    }
+    assert no_comparison_reason(FIVE, text) == ""
 
 
 def test_an_ai_comparison_is_checked_and_shaped_like_the_deterministic_one():

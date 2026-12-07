@@ -133,12 +133,16 @@ def test_ids_that_match_none_of_the_sets_give_no_deterministic_comparison():
 
 def test_ids_with_another_prefix_than_the_sets_are_left_out():
     text = "REQ-12: Checkout\n" + "\n".join(f"AC-{n}: Criterion {n}" for n in range(1, 6))
+    text += "\nNFR-1: Works offline"
 
     comparison = compare_requirement(FIVE, text)
 
     assert [row["id"] for row in comparison["criteria"]] == ["AC-1", "AC-2", "AC-3", "AC-4", "AC-5"]
     assert {row["status"] for row in comparison["criteria"]} == {UNCHANGED}
     assert comparison["affected"] == {}
+    # Named, so that a real new criterion with another prefix is not lost without a word.
+    assert comparison["ignored"] == ["REQ-12", "NFR-1"]
+    assert compare_requirement(FIVE, text.replace("\nNFR-1: Works offline", ""))["ignored"] == ["REQ-12"]
 
 
 def test_a_partial_paste_gives_no_deterministic_comparison():

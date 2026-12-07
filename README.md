@@ -311,8 +311,8 @@ upload it (`.docx`, `.pdf`, `.md`, `.txt`). The set needs acceptance criteria fo
 are what the test cases' **Covers** links point to.
 
 - **Compare** needs no AI. It reads the criteria the revised text lists one per line with
-  an id first (`AC-1: ...`, `- AC-2 - ...`, `| AC-3 | ... |`, `REQ-12 ...`; the ids of the
-  set and the prefixes AC, REQ, FR, NFR and BR are recognised) and compares each with the
+  an id first (`AC-1: ...`, `- AC-2 - ...`, `| AC-3 | ... |`, `AC-4 ...`) that uses the
+  set's id prefix (AC in a set of `AC-1`, `AC-2`...), and compares each with the
   criterion of the same id: **Unchanged** (the same text, ignoring case and spacing),
   **Changed**, **Removed** or **New**. The text is taken as the whole revised requirement: a
   criterion it leaves out counts as **Removed**, and the comparison names those. So that a
@@ -320,8 +320,9 @@ are what the test cases' **Covers** links point to.
   no ids, when none of its ids is one of the set's (another id scheme or renumbered
   criteria), or when it lists fewer than half of the set's criteria (most likely only the
   changed lines were pasted). Ids with a prefix the set does not use (`REQ-12: Checkout` in
-  a set of `AC-1`...`AC-5`) are read as headings, not criteria. When it stops, it says why
-  and shows the lines that changed.
+  a set of `AC-1`...`AC-5`) are not compared; the comparison names them, so a new criterion
+  with another prefix can go through the AI step instead. When it stops, it says why and
+  shows the lines that changed.
 - **Match criteria with AI** is for a revised text without ids, or with renumbered or
   reworded criteria: the AI gets the old requirement, the old criteria and the revised text,
   and says which criteria are the same, changed, removed or new. A reply that leaves out an

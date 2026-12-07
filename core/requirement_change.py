@@ -174,11 +174,19 @@ def compare_requirement(result: dict, revised_text: str) -> dict | None:
     The deterministic comparison of the set's criteria with the ones the revised
     text lists by id; None when they can't be compared without the AI, for the
     reason `no_comparison_reason` gives (the AI step can then match them by meaning).
+    "ignored" lists the ids left out for their prefix, for the UI to name.
     """
     old, new, reason = _listed_criteria(result, revised_text)
     if reason:
         return None
-    return impact(result, compare_criteria(old, new))
+    comparison = impact(result, compare_criteria(old, new))
+    compared = {_id_key(item["id"]) for item in new}
+    comparison["ignored"] = [
+        item["id"]
+        for item in parse_criteria(revised_text, [item["id"] for item in old])
+        if _id_key(item["id"]) not in compared
+    ]
+    return comparison
 
 
 def no_comparison_reason(result: dict, revised_text: str) -> str:

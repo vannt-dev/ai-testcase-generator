@@ -742,6 +742,13 @@ def _render_comparison(result: dict, test_cases: list[dict], change: dict) -> No
             + " not in the revised text, so counted as removed. If you pasted only part of the "
             "requirement, paste all of it and compare again."
         )
+    if comparison.get("ignored"):
+        st.caption(
+            "Not compared, since this set's criteria use other id prefixes: "
+            + ", ".join(comparison["ignored"])
+            + ". If one is a new criterion, use **Match criteria with AI**, or give it the "
+            "set's prefix."
+        )
     affected = comparison["affected"]
     if affected:
         st.warning(

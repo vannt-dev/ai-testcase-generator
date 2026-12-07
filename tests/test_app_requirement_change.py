@@ -220,3 +220,11 @@ def test_ids_that_match_none_of_the_sets_are_not_compared_without_the_ai(monkeyp
     assert not at.exception
     assert "requirement_change" not in at.session_state
     assert any("REQ-12" in w.value and "AC-1" in w.value for w in at.warning)
+
+
+def test_ids_with_another_prefix_are_named_as_not_compared(monkeypatch):
+    at = _compare(_generated(monkeypatch), REVISED + "NFR-1: Works offline\n")
+
+    assert not at.exception
+    assert at.session_state["requirement_change"]["comparison"]["ignored"] == ["NFR-1"]
+    assert any("Not compared" in c.value and "NFR-1" in c.value for c in at.caption)

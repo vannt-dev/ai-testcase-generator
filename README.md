@@ -236,12 +236,19 @@ names, so most map by themselves.
 | **TestRail** | **Import from CSV** on the Test Cases page: template **Test Case (Steps)**, layout **Test cases use multiple rows**, detect new cases by **Title**, and untick *ignore test cases without a title* | `Title, Section, Template, Type, Priority, Preconditions, References, Steps (Step), Steps (Expected Result)`. A case starts on the row with its Title; the rows below add steps. The module is the Section, the covered criteria the References; test data is under the first step's text. Types map to TestRail's defaults (Functional, Usability, Compatibility, Performance, Security). |
 | **Xray (Jira)** | Xray's **Test Case Importer**, CSV, delimiter `;`, Manual tests | Laid out like Xray's own sample files: `Issue Id;Test type;Test Summary;Test Priority;Component;Description;Labels;Action;Data;Result`, UTF-8 with a BOM. The rows of one test share an Issue Id; the step rows below the first repeat only the Issue Id, Test type and Component. Test ID, precondition and platform are in the Description; type, platform and criteria are Labels (separated by `;`, spaces as `_`). |
 | **Zephyr Scale** | **Import** test cases from CSV, step-by-step test script | `Name, Objective, Precondition, Folder, Status, Priority, Labels, Test Script (Steps) - Step, Test Script (Steps) - Expected Result`. A case's fields are on its first row; each further row is a step. Folder is `/<module>`, Status `Draft`, Medium priority becomes `Normal`; Zephyr Scale imports no test data field, so it is under the first step's text. |
-| **Qase** | **Import** test cases from a CSV file (the Qase CSV template) | Every column of Qase's CSV template, in its order. One suite per module first, then one row per case; its steps are one cell numbered `1. ...` one per line, with the expected results and data numbered the same way. Priority, type (functional, usability...), behavior (positive/negative), layer (e2e or api) and status `draft` use Qase's values. A line break inside a step becomes a space, since Qase reads each line as a step. |
+| **Qase** | **Import** test cases from a CSV file, source type **Qase.io** (the current V2 format, not *Qase.io CSV [deprecated]*) | Qase's current CSV format: the columns of Qase's V2 sample file in its order, starting with `v2.id`. One suite per module first, then one row per case; its steps are one cell with a numbered line per step, the text quoted (`1. "Open the app"`, line breaks inside a step as `\n`), with the expected results and data numbered the same way. Priority, type (functional, usability...), behavior (positive/negative), layer (e2e or api) and status `draft` use Qase's values. |
 
 The formats follow each vendor's public import documentation (TestRail's CSV import guide,
 Xray's Test Case Importer docs and sample files, Zephyr Scale's *Import test cases* page,
-Qase's *Qase CSV* help articles and template). Try a small import first: a tool's own
+Qase's *Qase CSV* help articles and V2 sample file). Try a small import first: a tool's own
 settings (custom fields, priorities, required fields) can need a change in its wizard.
+
+A cell that a spreadsheet would read as a formula gets a leading `'`, so it stays text when
+the file is opened in Excel or similar first: one that starts with `=`, `@`, a tab or a
+carriage return, or with `+` or `-` unless the whole cell is a plain number (`-1` and
+`+84 912 345 678` are kept as they are). The test case texts come from the AI's reading of
+your documents, so this keeps a crafted line in a document from running in a spreadsheet;
+the `'` is then part of the text in the tool you import into.
 
 Each result is also added to the **History** list in the sidebar, which shows the newest 10.
 **Restore** brings a result back with its project config and requirement, so the Reviewer

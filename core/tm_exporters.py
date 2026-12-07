@@ -8,7 +8,13 @@ step as its own step (action, test data, expected result):
   files: ";" separated, UTF-8 with a BOM, rows grouped by an "Issue Id".
 - Zephyr Scale: the CSV import with the "Test Script (Steps)" fields, one step per row,
   the case's fields on its first row.
-- Qase: the Qase CSV template, all steps of a case in one cell, numbered one per line.
+- Qase: the current Qase CSV format ("V2", first column "v2.id"), laid out as Qase's own
+  V2 sample file: all steps of a case in one cell, one numbered line per step with its
+  text quoted.
+
+Cells come from AI output over uploaded documents, and these files are often opened in a
+spreadsheet first: a cell that would start a formula there gets a leading "'" (see
+`_neutralise`).
 
 Every tool's import wizard maps the columns and values again before importing, so the
 column names follow each tool's field names but can be remapped there.
@@ -21,12 +27,16 @@ from __future__ import annotations
 
 import csv
 import io
+import json
 import re
 
 from core.result_utils import parse_covers
 
 _NUMBERED = re.compile(r"^\s*(?:step\s*)?\d+\s*[.)]\s*", re.IGNORECASE)
 _BULLET = re.compile(r"^\s*[-*•]\s+")
+# A sign followed by a plain number ("-1", "+84 912 345 678") is not a formula to neutralise.
+_PLAIN_NUMBER = re.compile(r"[+-]\d[\d .,]*")
+_FORMULA_START = ("=", "@", "\t", "\r", "+", "-")
 
 # The generator's types, as the closest of each tool's default types.
 _TESTRAIL_TYPES = {
@@ -78,9 +88,11 @@ ZEPHYR_SCALE_HEADERS = [
     "Test Script (Steps) - Step",
     "Test Script (Steps) - Expected Result",
 ]
-# Qase's CSV template, every column in its order: Qase refuses a file whose headers differ.
+# Qase's CSV columns in their order, as in Qase's V2 ("Qase.io") sample file. The V1 file
+# (first column "id") is marked deprecated in Qase's import dialog. Both sample files name
+# the expected results column "steps_result", though the help text says "steps_results".
 QASE_HEADERS = [
-    "id",
+    "v2.id",
     "title",
     "description",
     "preconditions",
@@ -164,11 +176,22 @@ def _description(case: dict) -> str:
     return "\n".join(lines)
 
 
+def _neutralise(value: str) -> str:
+    """
+    A cell a spreadsheet would read as a formula, with a leading "'" so it stays text: one
+    that starts with "=", "@", a tab or a carriage return, or with "+" or "-" unless the
+    whole cell is a plain number ("-1" and "+84 912 345 678" are kept as they are).
+    """
+    if value.startswith(_FORMULA_START) and not _PLAIN_NUMBER.fullmatch(value):
+        return "'" + value
+    return value
+
+
 def _csv(headers: list[str], rows: list[list[str]], delimiter: str = ",", bom: bool = False) -> bytes:
     buffer = io.StringIO()
     writer = csv.writer(buffer, delimiter=delimiter)
     writer.writerow(headers)
-    writer.writerows(rows)
+    writer.writerows([[_neutralise(cell) for cell in row] for row in rows])
     return buffer.getvalue().encode("utf-8-sig" if bom else "utf-8")
 
 
@@ -240,12 +263,17 @@ def export_zephyr_scale_csv(result: dict) -> bytes:
 
 
 def _numbered(values: list[str]) -> str:
-    """Qase's step cell: "1. ...", one line per step; a line break inside a step is a space."""
-    return "\n".join(f"{number}. {' '.join(value.split())}" for number, value in enumerate(values, 1))
+    """
+    Qase's V2 step cell, as in its sample file: one line per step, '1. "text"', the text
+    quoted and escaped like a JSON string (its own line breaks as \\n, quotes as \\").
+    """
+    return "".join(
+        f"{number}. {json.dumps(value, ensure_ascii=False)}\n" for number, value in enumerate(values, 1)
+    )
 
 
 def export_qase_csv(result: dict) -> bytes:
-    """Qase CSV: a suite row per module first, then one row per case with numbered steps."""
+    """Qase CSV (V2): a suite row per module first, then one row per case with numbered steps."""
     cases = result.get("test_cases", [])
     suite_ids: dict[str, int] = {}
     for case in cases:

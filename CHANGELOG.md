@@ -29,8 +29,10 @@
 - **Export to a test management tool.** Next to the Excel and Gherkin downloads (on the
   Generator and the History page), pick TestRail, Xray for Jira, Zephyr Scale or Qase and
   download a CSV in that tool's import format, with each step of a test case as its own step
-  (the test data with the first step, the expected result with the last). The README lists
-  the import settings for each tool.
+  (the test data with the first step, the expected result with the last); Qase gets its
+  current (V2) CSV format. A cell that would start a spreadsheet formula (`=`, `@`, or `+`/`-`
+  not followed by a plain number) gets a leading `'`. The README lists the import settings
+  for each tool.
 
 ## 0.9.0 - 2026-11-26
 

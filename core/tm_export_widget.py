@@ -6,7 +6,8 @@ HELP = (
     "A CSV file in the import format of the chosen tool, one step per step: TestRail "
     "(Test Case (Steps) template, test cases use multiple rows, Title starts a case), Xray "
     "(Test Case Importer, Manual tests grouped by Issue Id), Zephyr Scale (Test Script "
-    "(Steps) fields) or Qase (its CSV template). The tool's import wizard maps the columns."
+    "(Steps) fields) or Qase (its current V2 CSV format: import as Qase.io). The tool's "
+    "import wizard maps the columns."
 )
 
 

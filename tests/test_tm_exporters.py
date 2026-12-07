@@ -7,6 +7,7 @@ import pytest
 from core.tm_exporters import (
     EXPORT_FORMATS,
     QASE_HEADERS,
+    _neutralise,
     export_for_tool,
     export_qase_csv,
     export_testrail_csv,
@@ -151,7 +152,9 @@ def test_qase_uses_its_template_header_and_numbered_steps_in_one_cell():
     rows = _rows(export_qase_csv(RESULT))
 
     assert rows[0] == QASE_HEADERS
-    assert QASE_HEADERS[:3] == ["id", "title", "description"]
+    # Qase's current ("Qase.io", V2) format, as in its V2 sample file.
+    assert QASE_HEADERS[:3] == ["v2.id", "title", "description"]
+    assert QASE_HEADERS[15:18] == ["steps_actions", "steps_result", "steps_data"]
     assert len(QASE_HEADERS) == 26
     records = [dict(zip(rows[0], row)) for row in rows[1:]]
     # One suite row per module first, then the cases that point at it.
@@ -169,20 +172,56 @@ def test_qase_uses_its_template_header_and_numbered_steps_in_one_cell():
     assert login["steps_type"] == "classic"
     assert login["tags"] == "Edge case,Web,AC-1,AC-2"
     assert "Test ID: TC_LOGIN_001" in login["description"]
-    # One line per step; a line break inside a step would start a new step, so it is a space.
-    assert login["steps_actions"] == "1. Enter the phone number\n2. Enter the OTP from the SMS\n3. Tap Log in"
-    assert login["steps_result"] == "1. \n2. \n3. The Home screen opens"
-    assert login["steps_data"] == "1. Phone: 0912345678, OTP: 123456\n2. \n3. "
+    # One line per step, each step's text quoted with \n for its own line breaks and \" for quotes.
+    assert login["steps_actions"] == (
+        '1. "Enter the phone number"\n2. "Enter the OTP\\nfrom the SMS"\n3. "Tap Log in"\n'
+    )
+    assert login["steps_result"] == '1. ""\n2. ""\n3. "The Home screen opens"\n'
+    assert login["steps_data"] == '1. "Phone: 0912345678, OTP: 123456"\n2. ""\n3. ""\n'
     assert api["behavior"] == "negative" and api["layer"] == "api" and api["priority"] == "high"
-    assert api["steps_actions"] == "1. POST /orders with a body"
+    assert api["steps_actions"] == '1. "POST /orders with a body"\n'
+    assert api["steps_data"] == '1. "{\\"qty\\": 1}"\n'
 
 
-def test_values_are_written_exactly_even_when_they_look_like_formulas():
-    case = {**LOGIN, "title": "=1+1", "steps": "1. -1", "covers": []}
-    rows = _rows(export_testrail_csv({"test_cases": [case]}))
+@pytest.mark.parametrize(
+    ("value", "written"),
+    [
+        ("=1+1", "'=1+1"),
+        ("@SUM(A1:A2)", "'@SUM(A1:A2)"),
+        ("+cmd", "'+cmd"),
+        ("-1+cmd|' /C calc'!A0", "'-1+cmd|' /C calc'!A0"),
+        ("- bullet", "'- bullet"),
+        # A plain number keeps its sign: a phone number, a negative amount.
+        ("-1", "-1"),
+        ("+84 912 345 678", "+84 912 345 678"),
+        ("-2.5", "-2.5"),
+        ("Log in", "Log in"),
+    ],
+)
+@pytest.mark.parametrize(
+    ("exporter", "delimiter", "bom"),
+    [
+        (export_testrail_csv, ",", False),
+        (export_xray_csv, ";", True),
+        (export_zephyr_scale_csv, ",", False),
+        (export_qase_csv, ",", False),
+    ],
+)
+def test_cells_that_would_start_a_formula_get_a_leading_quote(value, written, exporter, delimiter, bom):
+    case = {**LOGIN, "title": value, "covers": []}
 
-    assert rows[1][0] == "=1+1"
-    assert rows[1][7].startswith("-1")
+    cells = [cell for row in _rows(exporter({"test_cases": [case]}), delimiter, bom) for cell in row]
+
+    assert written in cells
+    if written != value:
+        assert value not in cells
+
+
+def test_a_cell_starting_with_a_tab_or_carriage_return_gets_a_leading_quote():
+    # The exporters strip the fields, so these only reach the writer through _neutralise itself.
+    assert _neutralise("\tTab first") == "'\tTab first"
+    assert _neutralise("\rCR first") == "'\rCR first"
+    assert _neutralise("") == ""
 
 
 def test_a_case_without_steps_still_gets_one_row_with_its_expected_result():

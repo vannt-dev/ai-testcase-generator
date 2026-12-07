@@ -1,5 +1,13 @@
 # Changelog
 
+## [Unreleased]
+
+- The **History** page can search and filter the saved runs. Type words from the requirement,
+  a test case (id, title, steps, data, expected result), the project or a revision note; pick
+  a first and last day; or pick the kinds to show: **Pasted text**, **Uploaded file** or
+  **Revision**. The list shows how many runs match, and the run to open is picked from the
+  matches. Runs saved before this version get their kind from their source and note.
+
 ## 0.9.0 - 2026-11-26
 
 - **Test data sets** for data-driven testing. Under the Generator's table, pick a test case

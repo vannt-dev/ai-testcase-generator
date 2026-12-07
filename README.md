@@ -34,7 +34,8 @@ needed.
 - Links each test case to the acceptance criteria it covers, and shows which
   criteria have no test case yet (in the app, the Excel file and as Gherkin tags)
 - Keeps a history of generation runs: a History page lists them with their date, source,
-  model and case count, re-exports one to Excel, or deletes it. Runs stay in your browser
+  model and case count, searches and filters them by text, date and kind, re-exports one to
+  Excel, or deletes it. Runs stay in your browser
   session, or on disk when you set `TESTCASE_HISTORY_DIR`; on a shared server nobody sees
   another person's runs
 - Reviews either the current generated set or an uploaded `.xlsx`/`.csv`
@@ -97,6 +98,7 @@ ai-testcase-generator/
 │   ├── gherkin_exporter.py       # Exports results to a Gherkin .feature file
 │   ├── traceability.py           # Maps acceptance criteria to the test cases covering them
 │   ├── history_store.py          # Saves, loads, deletes and clears the history files
+│   ├── history_filter.py         # Searches and filters the history by text, date and kind
 │   ├── bug_exporters.py          # Bug report Markdown/Excel export
 │   ├── bug_batch.py              # Bug reports from the failed rows of a test run
 │   ├── automation_inputs.py      # Checks Automation page input before the AI call
@@ -216,7 +218,19 @@ Every generation run, and every accepted revision, is added to the history. The 
 page lists all saved runs, newest first, with the date, the source (the start of the pasted
 text, or the file name and sections), the project, the
 AI provider and model, and the number of test cases. Pick a run to see its requirement,
-test cases, open questions and, for a revision, the note you wrote. From there you can:
+test cases, open questions and, for a revision, the note you wrote.
+
+Above the list, narrow it down:
+
+- **Search**: every word you type must appear in the run, in its requirement, project,
+  revision note, or a test case's id, title, steps, test data or expected result. Case is
+  ignored.
+- **Saved between**: a first and a last day; both days are included.
+- **Kind**: **Pasted text**, **Uploaded file** (a document or backlog split into sections)
+  or **Revision** (an accepted revision). Runs saved by earlier versions get their kind from
+  their source and note.
+
+From an open run you can:
 
 - **Download Excel** or **Download Gherkin** again, as for a fresh result.
 - **Open in the Generator** to put it back in the editable table (like **Restore**).

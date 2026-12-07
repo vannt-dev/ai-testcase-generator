@@ -9,6 +9,7 @@ from dotenv import load_dotenv
 
 from core.excel_exporter import export_to_excel
 from core.gherkin_exporter import export_to_gherkin
+from core.history_filter import KINDS, entry_kind, filter_entries
 from core.history_store import (
     DEFAULT_KEEP,
     clear_entries,
@@ -115,8 +116,44 @@ if not entries:
         _render_clear_all()
     st.stop()
 
+
+def _render_filters(entries: list[dict]) -> list[dict]:
+    """Search and filter boxes above the list; returns the entries that match."""
+    search_column, dates_column, kinds_column = st.columns([2, 1, 1])
+    query = search_column.text_input(
+        "Search",
+        key="history_search",
+        placeholder="Words from the requirement, a test case, the project or a note",
+        help="Every word must appear in the run: in its requirement, project, revision note, "
+        "or a test case's id, title, steps, data or expected result. Case is ignored.",
+    )
+    days = dates_column.date_input(
+        "Saved between",
+        value=(),
+        key="history_dates",
+        format="YYYY-MM-DD",
+        help="Pick the first and the last day; both are included.",
+    )
+    kinds = kinds_column.multiselect(
+        "Kind", KINDS, key="history_kinds", placeholder="Every kind"
+    )
+    # The range picker gives () until a day is picked, then (first,) until the second one.
+    days = tuple(days) if isinstance(days, (list, tuple)) else (days,)
+    date_from = days[0] if days else None
+    date_to = days[1] if len(days) > 1 else date_from
+    return filter_entries(entries, query, date_from, date_to, kinds)
+
+
+found = _render_filters(entries)
+if len(found) < len(entries):
+    st.caption(f"{len(found)} of {len(entries)} runs match.")
+if not found:
+    st.info("No run matches. Change the search or clear the filters.")
+    _render_clear_all()
+    st.stop()
+
 rows = []
-for entry in entries:
+for entry in found:
     provider, model = provider_and_model(entry)
     rows.append(
         {
@@ -125,17 +162,21 @@ for entry in entries:
             "Project": entry["project_name"],
             "Model": f"{provider} / {model}" if model else "—",
             "Test cases": entry["test_case_count"],
+            "Kind": entry_kind(entry),
         }
     )
 st.dataframe(pd.DataFrame(rows), width="stretch", hide_index=True)
 
-ids = [entry["id"] for entry in entries]
-by_id = {entry["id"]: entry for entry in entries}
+ids = [entry["id"] for entry in found]
+by_id = {entry["id"]: entry for entry in found}
 # Set after a delete. Only dropping the old choice left the browser showing the deleted run's
 # label while the page below showed the next one; a value set here is sent to the browser.
 next_id = st.session_state.pop("history_select_next", None)
 if next_id in by_id:
     st.session_state["history_selected"] = next_id
+elif st.session_state.get("history_selected") not in by_id:
+    # The open run was filtered out: open the newest one that matches.
+    st.session_state.pop("history_selected", None)
 entry_id = st.selectbox(
     "Open a run",
     ids,

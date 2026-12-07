@@ -338,3 +338,41 @@ def test_a_revision_reply_with_a_missing_field_is_an_error(serve):
 
     with pytest.raises(ValueError, match="expected_result"):
         _client(server).revise_test_cases("S", "R", [], [CASE], "note", ["TC_LOGIN_001"])
+
+
+SCREENSHOT = {"name": "form.png", "media_type": "image/png", "data": b"\x89PNG\r\n\x1a\nAAA"}
+
+
+def test_screenshots_go_to_a_chat_completions_server_as_image_parts(serve):
+    import base64
+
+    server = serve((200, _completion(json.dumps(RESULT))))
+
+    _client(server).generate_test_cases("S", "Login requirement", images=[SCREENSHOT])
+
+    content = server.requests[0]["body"]["messages"][1]["content"]
+    assert content[0]["type"] == "text" and "Login requirement" in content[0]["text"]
+    assert "form.png" in content[0]["text"]
+    assert content[1] == {
+        "type": "image_url",
+        "image_url": {"url": "data:image/png;base64," + base64.b64encode(SCREENSHOT["data"]).decode()},
+    }
+
+
+def test_a_server_that_refuses_images_gets_a_clear_message(serve):
+    server = serve(
+        (400, {"error": {"message": "image_url is only supported by certain models", "type": "invalid_request_error"}})
+    )
+
+    with pytest.raises(ValueError, match="did not accept the screenshots for the model 'test-model'"):
+        _client(server).generate_test_cases("S", "R", images=[SCREENSHOT])
+    assert len(server.requests) == 1
+
+
+def test_a_known_text_only_openai_model_is_refused_before_any_request(serve):
+    server = serve((200, _completion(json.dumps(RESULT))))
+    client = AIClient(provider="openai", model="gpt-3.5-turbo", api_key="k", base_url=server.base_url)
+
+    with pytest.raises(ValueError, match="'gpt-3.5-turbo' of OpenAI does not read images"):
+        client.generate_test_cases("S", "R", images=[SCREENSHOT])
+    assert server.requests == []

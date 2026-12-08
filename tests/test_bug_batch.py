@@ -178,3 +178,16 @@ def test_write_reports_survives_an_unexpected_error_on_one_row():
     ]
     assert progress == [(1, 3), (2, 3), (3, 3)]
     assert result["usage"]["input_tokens"] == 20
+
+
+def test_write_reports_uses_a_row_s_own_notes_and_location():
+    rows = [
+        {"row_number": 1, "test_case": {"test_id": "a.spec.ts › logs in"}, "actual_result": "", "comment": "",
+         "notes": "An automated test failed: logs in", "location": "a.spec.ts › logs in"},
+    ]
+    client = FakeClient()
+
+    result = write_reports(client, "system", rows, source_name="report.json")
+
+    assert client.calls[0][1] == "An automated test failed: logs in"
+    assert result["reports"][0]["source"] == "report.json, a.spec.ts › logs in"

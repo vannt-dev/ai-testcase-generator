@@ -1,0 +1,107 @@
+<testsuites id="" name="" tests="5" failures="1" skipped="1" errors="1" time="2.069124">
+<testsuite name="login.spec.js" timestamp="2026-12-08T13:50:59.646Z" hostname="chromium" tests="5" failures="1" skipped="1" time="0.451" errors="1">
+<testcase name="login › shows a welcome message" classname="login.spec.js" time="0.02">
+<properties>
+<property name="issue" value="JIRA-42">
+</property>
+</properties>
+<system-out>
+<![CDATA[
+[[ATTACHMENT|test-results/login-login-shows-a-welcome-message-chromium/attachments/screenshot-2bbd5d16923b3775090757154f921466644c3d2a.png]]
+
+[[ATTACHMENT|test-results/login-login-shows-a-welcome-message-chromium/error-context.md]]
+
+[[ATTACHMENT|test-results/login-login-shows-a-welcome-message-chromium-retry1/attachments/screenshot-dfc5760aba5d72e5bcce454913c5accd01b8fcc0.png]]
+
+[[ATTACHMENT|test-results/login-login-shows-a-welcome-message-chromium-retry1/error-context.md]]
+]]>
+</system-out>
+<failure message="expect(received).toBe(expected) // Object.is equality" type="expect.toBe">
+<![CDATA[  [chromium] › login.spec.js:5:3 › login › shows a welcome message ─────────────────────────────────
+
+    Error: expect(received).toBe(expected) // Object.is equality
+
+    Expected: "Welcome"
+    Received: "Hello"
+
+       8 |     fs.writeFileSync(testInfo.outputPath('screenshot.png'), 'x');
+       9 |     await testInfo.attach('screenshot', { path: testInfo.outputPath('screenshot.png'), contentType: 'image/png' });
+    > 10 |     expect('Hello').toBe('Welcome');
+         |                     ^
+      11 |   });
+      12 |   test('passes', async () => { expect(1).toBe(1); });
+      13 |   test.skip('skipped one', async () => {});
+        at /home/runner/work/shop/e2e/tests/login.spec.js:10:21
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    ..\test-results/login-login-shows-a-welcome-message-chromium/attachments/screenshot-2bbd5d16923b3775090757154f921466644c3d2a.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: ..\test-results/login-login-shows-a-welcome-message-chromium/error-context.md
+
+    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
+
+    Error: expect(received).toBe(expected) // Object.is equality
+
+    Expected: "Welcome"
+    Received: "Hello"
+
+       8 |     fs.writeFileSync(testInfo.outputPath('screenshot.png'), 'x');
+       9 |     await testInfo.attach('screenshot', { path: testInfo.outputPath('screenshot.png'), contentType: 'image/png' });
+    > 10 |     expect('Hello').toBe('Welcome');
+         |                     ^
+      11 |   });
+      12 |   test('passes', async () => { expect(1).toBe(1); });
+      13 |   test.skip('skipped one', async () => {});
+        at /home/runner/work/shop/e2e/tests/login.spec.js:10:21
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    ..\test-results/login-login-shows-a-welcome-message-chromium-retry1/attachments/screenshot-dfc5760aba5d72e5bcce454913c5accd01b8fcc0.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: ..\test-results/login-login-shows-a-welcome-message-chromium-retry1/error-context.md
+]]>
+</failure>
+</testcase>
+<testcase name="login › passes" classname="login.spec.js" time="0.004">
+</testcase>
+<testcase name="login › skipped one" classname="login.spec.js">
+<properties>
+<property name="skip" value="">
+</property>
+</properties>
+<skipped>
+</skipped>
+</testcase>
+<testcase name="login › flaky" classname="login.spec.js" time="0.006">
+<system-out>
+<![CDATA[
+[[ATTACHMENT|test-results/login-login-flaky-chromium/error-context.md]]
+]]>
+</system-out>
+</testcase>
+<testcase name="login › slow checkout" classname="login.spec.js" time="0.421">
+<system-out>
+<![CDATA[
+[[ATTACHMENT|test-results/login-login-slow-checkout-chromium/error-context.md]]
+
+[[ATTACHMENT|test-results/login-login-slow-checkout-chromium-retry1/error-context.md]]
+]]>
+</system-out>
+<error message="Test timeout of 200ms exceeded." type="Error">
+<![CDATA[  [chromium] › login.spec.js:15:3 › login › slow checkout ──────────────────────────────────────────
+
+    Test timeout of 200ms exceeded.
+
+    Error Context: ..\test-results/login-login-slow-checkout-chromium/error-context.md
+
+    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
+
+    Test timeout of 200ms exceeded.
+
+    Error Context: ..\test-results/login-login-slow-checkout-chromium-retry1/error-context.md
+]]>
+</error>
+</testcase>
+</testsuite>
+</testsuites>

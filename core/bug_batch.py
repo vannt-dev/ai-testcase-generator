@@ -110,7 +110,9 @@ def write_reports(
     reports, errors, usages = [], [], []
     for index, row in enumerate(rows, start=1):
         try:
-            result = client.write_bug_report(system_prompt, notes_for_row(row), row["test_case"] or None)
+            # A row may bring its own notes and location (failed automated tests do); a sheet row has neither.
+            notes = row.get("notes") or notes_for_row(row)
+            result = client.write_bug_report(system_prompt, notes, row["test_case"] or None)
             report, usage = result["report"], result["usage"]
         except Exception as error:  # noqa: BLE001 - one bad row must not lose the reports already paid for
             # ValueError is the client's own, user-facing message; anything else is named so it can be reported.
@@ -121,7 +123,7 @@ def write_reports(
                 {"row": row["row_number"], "test_id": row["test_case"].get("test_id", ""), "error": message}
             )
         else:
-            location = f"row {row['row_number']}"
+            location = row.get("location") or f"row {row['row_number']}"
             report["source"] = f"{source_name}, {location}" if source_name else location
             reports.append(report)
             usages.append(usage)

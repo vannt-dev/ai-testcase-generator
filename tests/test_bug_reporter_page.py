@@ -403,3 +403,181 @@ def test_run_marks_results_that_belong_to_another_selection(monkeypatch):
 
     at.multiselect(key="run_failed_values_Status").set_value(["Failed", "Không đạt"]).run(timeout=30)
     assert not any("different selection" in w.value for w in at.warning)
+
+
+# --- From automated tests (JUnit XML / Playwright JSON) ---
+
+RESULTS_DIR = Path(__file__).parent / "fixtures" / "test_results"
+PLAYWRIGHT_TITLES = [
+    'login › shows a welcome message: expected "Welcome", got "Hello"',
+    "login › slow checkout: Test timeout of 200ms exceeded.",
+]
+
+
+def _upload_report(at, name="playwright.json", data=None):
+    data = (RESULTS_DIR / name).read_bytes() if data is None else data
+    mime = "application/json" if name.endswith(".json") else "text/xml"
+    # Reading a report is offline: any AI call fails the test.
+    with patch.object(AIClient, "suggest_column_mapping", side_effect=AssertionError("AI called")), \
+         patch.object(AIClient, "write_bug_report", side_effect=AssertionError("AI called")):
+        at.file_uploader(key="auto_file").upload(name, data, mime).run(timeout=30)
+
+
+def _junit_with_failures(count):
+    cases = "".join(
+        f"<testcase classname='shop.Suite' name='case_{i}'><failure message='boom {i}'/></testcase>"
+        for i in range(count)
+    )
+    return f"<testsuite name='shop.Suite'>{cases}</testsuite>".encode()
+
+
+def test_auto_lists_the_failed_tests_without_ai(monkeypatch):
+    at = _new_page(monkeypatch)
+    _upload_report(at)
+
+    assert not at.exception
+    assert any("**2** failed" in m.value and "1 flaky" in m.value for m in at.markdown)
+    table = at.dataframe[0].value
+    assert list(table["Test"]) == ["login › shows a welcome message", "login › slow checkout"]
+    assert len(at.multiselect(key="auto_selected").value) == 2
+    assert at.button(key="auto_draft_btn").disabled is False
+
+
+def test_auto_creates_drafts_offline(monkeypatch):
+    at = _new_page(monkeypatch)
+    _upload_report(at)
+
+    calls = []
+    real_download_button = st.download_button
+
+    def _spy(*args, **kwargs):
+        calls.append(kwargs.get("key"))
+        return real_download_button(*args, **kwargs)
+
+    with patch.object(AIClient, "write_bug_report", side_effect=AssertionError("AI called")), \
+         patch.object(st, "download_button", _spy):
+        at.button(key="auto_draft_btn").click().run(timeout=30)
+
+    assert not at.exception
+    reports = at.session_state["auto_result"]["reports"]
+    assert [r["title"] for r in reports] == PLAYWRIGHT_TITLES
+    assert reports[0]["source"].startswith("playwright.json, login.spec.js")
+    assert "download_auto_xlsx" in calls and "download_auto_md" in calls
+    # The test-run tab keeps its own results.
+    assert "batch_result" not in at.session_state
+
+
+def test_auto_malformed_report_shows_a_clear_error(monkeypatch):
+    at = _new_page(monkeypatch)
+    _upload_report(at, name="broken.xml", data=b"<testsuites><testsuite name='a'>")
+
+    assert not at.exception
+    assert any("not valid XML" in e.value for e in at.error)
+    assert not any(b.key == "auto_draft_btn" for b in at.button)
+
+
+def test_auto_report_without_failures(monkeypatch):
+    at = _new_page(monkeypatch)
+    _upload_report(at, name="green.xml", data=b"<testsuite name='s'><testcase classname='s' name='ok'/></testsuite>")
+
+    assert not at.exception
+    assert any("No failed tests" in s.value for s in at.success)
+
+
+def test_auto_draft_opens_in_the_notes_tab(monkeypatch):
+    at = _new_page(monkeypatch)
+    _upload_report(at)
+    at.button(key="auto_draft_btn").click().run(timeout=30)
+
+    at.selectbox(key="auto_open_choice").set_value(1).run(timeout=30)
+    at.button(key="auto_open_btn").click().run(timeout=30)
+
+    assert not at.exception
+    assert at.text_input(key="bug_title").value == PLAYWRIGHT_TITLES[1]
+    assert at.text_area(key="bug_steps").value.startswith("Run the automated test login › slow checkout")
+    assert any("From notes" in s.value for s in at.success)
+
+
+def test_auto_writes_with_ai_from_the_failure_details(monkeypatch):
+    at = _new_page(monkeypatch)
+    _upload_report(at)
+    captured = []
+
+    def _fake(system_prompt, notes, related=None):
+        captured.append((notes, related))
+        return _fake_result(title=f"AI report {len(captured)}")
+
+    with patch.object(AIClient, "write_bug_report", side_effect=_fake):
+        at.button(key="auto_ai_btn").click().run(timeout=30)
+
+    assert not at.exception
+    assert len(captured) == 2
+    notes, related = captured[0]
+    assert "An automated test failed: login › shows a welcome message" in notes
+    assert 'Expected: "Welcome"' in notes
+    assert related["test_id"] == "login.spec.js › login › shows a welcome message [chromium]"
+    reports = at.session_state["auto_result"]["reports"]
+    assert [r["title"] for r in reports] == ["AI report 1", "AI report 2"]
+    assert reports[0]["source"] == "playwright.json, login.spec.js › login › shows a welcome message [chromium]"
+
+
+def test_auto_ai_errors_name_the_test(monkeypatch):
+    at = _new_page(monkeypatch)
+    _upload_report(at)
+
+    with patch.object(AIClient, "write_bug_report", side_effect=[_fake_result(), ValueError("boom")]):
+        at.button(key="auto_ai_btn").click().run(timeout=30)
+
+    assert any("Test #2 (login.spec.js › login › slow checkout [chromium]): boom" in e.value for e in at.error)
+
+
+def test_auto_large_report_starts_with_nothing_selected(monkeypatch):
+    at = _new_page(monkeypatch)
+    _upload_report(at, name="many.xml", data=_junit_with_failures(60))
+
+    assert at.multiselect(key="auto_selected").value == []
+    assert at.button(key="auto_draft_btn").disabled is True
+
+    at.button(key="auto_select_all").click().run(timeout=30)
+
+    assert len(at.multiselect(key="auto_selected").value) == 60
+    assert at.button(key="auto_draft_btn").disabled is False
+    # Writing with AI keeps the batch limit; drafts have none.
+    assert at.button(key="auto_ai_btn").disabled is True
+    assert any("limit is 50" in c.value for c in at.caption)
+
+    at.button(key="auto_draft_btn").click().run(timeout=30)
+    assert len(at.session_state["auto_result"]["reports"]) == 60
+
+    at.button(key="auto_select_none").click().run(timeout=30)
+    assert at.multiselect(key="auto_selected").value == []
+    assert any("different selection" in w.value for w in at.warning)
+
+
+def test_auto_new_report_clears_previous_drafts(monkeypatch):
+    at = _new_page(monkeypatch)
+    _upload_report(at)
+    at.button(key="auto_draft_btn").click().run(timeout=30)
+    assert "auto_result" in at.session_state
+
+    _upload_report(at, name="surefire.xml")
+
+    assert not at.exception
+    assert "auto_result" not in at.session_state
+    assert len(at.multiselect(key="auto_selected").value) == 2
+
+
+def test_auto_drafts_survive_switching_pages(monkeypatch):
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "test-key")
+    at = AppTest.from_file(str(PAGE_PATH.parent.parent / "app.py"))
+    at.run(timeout=30)
+    at.switch_page("pages/2_Bug_Reporter.py").run(timeout=30)
+    _upload_report(at)
+    at.button(key="auto_draft_btn").click().run(timeout=30)
+
+    at.switch_page("pages/1_Reviewer.py").run(timeout=30)
+    at.switch_page("pages/2_Bug_Reporter.py").run(timeout=30)
+
+    assert not at.exception
+    assert [r["title"] for r in at.session_state["auto_result"]["reports"]] == PLAYWRIGHT_TITLES
+    assert any("playwright.json" in c.value for c in at.caption)

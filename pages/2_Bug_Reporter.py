@@ -1,7 +1,8 @@
 """
-Bug Reporter — turns a tester's rough notes about one defect, or the failed
-rows of an executed test run, into structured bug reports, exported as
-Markdown or Excel.
+Bug Reporter — turns a tester's rough notes about one defect, the failed
+rows of an executed test run, or the failed tests of an automated test
+report (JUnit XML, Playwright JSON) into structured bug reports, exported
+as Markdown or Excel.
 """
 import hashlib
 import json
@@ -13,6 +14,13 @@ from dotenv import load_dotenv
 
 from core.ai_client import AIClient
 from core.ai_sidebar import ai_client_options, render_ai_settings
+from core.automated_results import (
+    ReportParseError,
+    draft_report,
+    failure_label,
+    notes_for_failure,
+    parse_test_results,
+)
 from core.automation_inputs import signature
 from core.bug_batch import (
     MAX_BATCH_ROWS,
@@ -48,6 +56,9 @@ TEXT_FIELDS = [
     "expected_result", "actual_result", "test_data", "related_test_id",
 ]
 XLSX_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+# Up to this many failures are selected when a report is loaded; a bigger report starts empty.
+AUTO_PRESELECT_LIMIT = 20
+AUTO_DETAILS_SHOWN = 20
 
 st.set_page_config(page_title="Bug Reporter — AI Test Case Generator", page_icon="🐞", layout="wide")
 st.title("🐞 Bug Reporter")
@@ -219,17 +230,32 @@ def _render_notes_tab(configs: list[str]) -> None:
     _usage_caption(st.session_state.get("bug_usage", {}))
 
 
-def _render_batch_result(current_signature: str | None = None) -> None:
-    """`current_signature` is the selection on screen; None when no file is loaded and nothing can be compared."""
-    result = st.session_state["batch_result"]
-    if current_signature is not None and current_signature != st.session_state.get("batch_signature"):
+def _open_in_notes(prefix: str) -> None:
+    """Button callback: it runs before the page, so the notes tab's widgets can still take new values."""
+    reports = st.session_state[f"{prefix}_result"]["reports"]
+    report = reports[st.session_state[f"{prefix}_open_choice"]]
+    _load_report(report)
+    # The token caption belongs to the last report the notes tab wrote, not to this one.
+    st.session_state.pop("bug_usage", None)
+    st.session_state[f"{prefix}_opened"] = report["title"]
+
+
+def _render_batch_result(
+    current_signature: str | None = None, prefix: str = "batch", item: str = "Row {}"
+) -> None:
+    """
+    `current_signature` is the selection on screen; None when no file is loaded and nothing can be
+    compared. `prefix` names the session state and widget keys of one tab; `item` formats an error's row.
+    """
+    result = st.session_state[f"{prefix}_result"]
+    if current_signature is not None and current_signature != st.session_state.get(f"{prefix}_signature"):
         # The reports are paid for, so they stay; say that they no longer match what is selected.
         st.warning(
-            "These reports were written for a different selection (file, project, mapping or status values). "
-            "Write the bug reports again to replace them."
+            "These reports were written for a different selection (file, project, mapping, status values "
+            "or failures). Write the bug reports again to replace them."
         )
     for error in result["errors"]:
-        label = f"Row {error['row']}" + (f" ({error['test_id']})" if error["test_id"] else "")
+        label = item.format(error["row"]) + (f" ({error['test_id']})" if error["test_id"] else "")
         st.error(f"{label}: {error['error']}")
     if not result["reports"]:
         st.error("No bug reports were written. Check the errors above and try again.")
@@ -250,7 +276,7 @@ def _render_batch_result(current_signature: str | None = None) -> None:
     )
     edited = st.data_editor(
         summary,
-        key="batch_editor",
+        key=f"{prefix}_editor",
         hide_index=True,
         width="stretch",
         disabled=["#", "related_test_id"],
@@ -269,24 +295,39 @@ def _render_batch_result(current_signature: str | None = None) -> None:
     if with_questions:
         total = sum(len(report["open_questions"]) for _, report in with_questions)
         with st.expander(f"Open questions ({total})", expanded=True):
-            st.caption("What the AI could not tell from the test run. They are part of each exported report.")
+            st.caption("What the test results do not tell. They are part of each exported report.")
             for number, report in with_questions:
                 questions = "\n".join(f"- {question}" for question in report["open_questions"])
                 st.markdown(f"**#{number} {report['title']}**\n{questions}")
 
-    stem = f"bug_reports_{st.session_state.get('batch_project', 'project')}"
+    stem = f"bug_reports_{st.session_state.get(f'{prefix}_project', 'project')}"
     col_xlsx, col_md = st.columns(2)
     with col_xlsx:
         st.download_button(
-            "⬇️ Download .xlsx", to_excel(reports), f"{stem}.xlsx", XLSX_MIME, key="download_batch_xlsx"
+            "⬇️ Download .xlsx", to_excel(reports), f"{stem}.xlsx", XLSX_MIME, key=f"download_{prefix}_xlsx"
         )
     with col_md:
         st.download_button(
             "⬇️ Download .md", combined_markdown(reports).encode("utf-8"), f"{stem}.md", "text/markdown",
-            key="download_batch_md",
+            key=f"download_{prefix}_md",
         )
+
+    col_choice, col_open = st.columns([3, 1], vertical_alignment="bottom")
+    with col_choice:
+        st.selectbox(
+            "Edit one report in full",
+            range(len(reports)),
+            format_func=lambda index: f"#{index + 1} {reports[index]['title']}",
+            key=f"{prefix}_open_choice",
+        )
+    with col_open:
+        st.button("✏️ Open in From notes", key=f"{prefix}_open_btn", on_click=_open_in_notes, args=(prefix,))
+    opened = st.session_state.pop(f"{prefix}_opened", None)
+    if opened:
+        st.success(f"Opened \"{opened}\" in the **From notes** tab: edit every field there and download it.")
+
     _usage_caption(result["usage"])
-    st.caption(f"Built from {st.session_state.get('batch_source', 'the uploaded file')}.")
+    st.caption(f"Built from {st.session_state.get(f'{prefix}_source', 'the uploaded file')}.")
 
 
 def _render_run_tab(configs: list[str]) -> None:
@@ -379,9 +420,163 @@ def _render_run_tab(configs: list[str]) -> None:
         st.session_state["batch_project"] = project
         st.session_state["batch_source"] = uploaded.name
         st.session_state["batch_signature"] = current_signature
+        st.session_state.pop("batch_open_choice", None)
 
     if "batch_result" in st.session_state:
         _render_batch_result(current_signature)
+
+
+def _set_auto_selection(labels: list[str]) -> None:
+    # A callback: the multiselect takes the new value before it is drawn.
+    st.session_state["auto_selected"] = labels
+
+
+def _load_test_report(uploaded) -> dict | None:
+    """Parse a report once per file (name plus content); reruns reuse it, so a big file is read once."""
+    file_id = f"{uploaded.name}:{hashlib.sha256(uploaded.getvalue()).hexdigest()}"
+    if st.session_state.get("auto_file_id") != file_id:
+        st.session_state["auto_file_id"] = file_id
+        for key in ("auto_result", "auto_signature", "auto_open_choice", "auto_error", "auto_selected"):
+            st.session_state.pop(key, None)
+        try:
+            st.session_state["auto_parsed"] = parse_test_results(uploaded.name, uploaded.getvalue())
+        except ReportParseError as e:
+            st.session_state["auto_parsed"] = None
+            st.session_state["auto_error"] = str(e)
+    if st.session_state.get("auto_error"):
+        st.error(st.session_state["auto_error"])
+        return None
+    parsed = st.session_state["auto_parsed"]
+    if "auto_selected" not in st.session_state:
+        # A new file, or the multiselect's state was dropped while the page or tab was left.
+        labels = [failure_label(failure) for failure in parsed["failures"]]
+        st.session_state["auto_selected"] = labels if len(labels) <= AUTO_PRESELECT_LIMIT else []
+    return parsed
+
+
+def _render_failure_details(failures: list[dict]) -> None:
+    with st.expander(f"Details of the selected failures ({len(failures)})"):
+        if len(failures) > AUTO_DETAILS_SHOWN:
+            st.caption(f"The first {AUTO_DETAILS_SHOWN} are shown; every selected failure goes into the reports.")
+        for failure in failures[:AUTO_DETAILS_SHOWN]:
+            st.markdown(f"**{failure_label(failure)}**")
+            if failure["expected"] and failure["actual"]:
+                st.markdown(f"Expected `{failure['expected']}`, got `{failure['actual']}`")
+            st.code(failure["stack_head"] or failure["details"] or "(no message)", language="text")
+            if failure["attachments"]:
+                st.caption("Attachments: " + ", ".join(failure["attachments"]))
+
+
+def _render_automated_tab(configs: list[str]) -> None:
+    uploaded = st.file_uploader(
+        "Automated test report (JUnit .xml or Playwright .json)", type=["xml", "json"], key="auto_file"
+    )
+    if uploaded is None:
+        st.info(
+            "Upload a JUnit XML report (Maven surefire, Gradle, pytest --junitxml, jest-junit, Playwright's "
+            "junit reporter, ...) or a Playwright JSON report. It is read here, without AI."
+        )
+        if "auto_result" in st.session_state:
+            _render_batch_result(prefix="auto", item="Test #{}")
+        return
+    parsed = _load_test_report(uploaded)
+    if parsed is None:
+        return
+
+    counts, failures = parsed["counts"], parsed["failures"]
+    flaky = f", {counts['flaky']} flaky (passed on a retry)" if counts.get("flaky") else ""
+    st.markdown(
+        f"{parsed['format']}: {counts['total']} test(s), **{counts['failed']}** failed, "
+        f"{counts['skipped']} skipped, {counts['passed']} passed{flaky}. Only the failed tests are listed."
+    )
+    if not failures:
+        st.success("No failed tests in this report.")
+        return
+
+    st.dataframe(
+        pd.DataFrame(
+            [
+                {
+                    "#": failure["index"] + 1,
+                    "Suite": failure["suite"],
+                    "Test": failure["name"],
+                    "Failure": failure["message"],
+                    "Duration (s)": failure["duration"],
+                    "Attachments": len(failure["attachments"]),
+                }
+                for failure in failures
+            ]
+        ),
+        hide_index=True,
+        width="stretch",
+    )
+    by_label = {failure_label(failure): failure for failure in failures}
+    labels = list(by_label)
+    col_all, col_none = st.columns(2)
+    col_all.button(f"Select all {len(labels)}", key="auto_select_all", on_click=_set_auto_selection, args=(labels,))
+    col_none.button("Clear the selection", key="auto_select_none", on_click=_set_auto_selection, args=([],))
+    chosen = st.multiselect("Failures to turn into bug reports", labels, key="auto_selected")
+    selected = [by_label[label] for label in chosen if label in by_label]
+    if selected:
+        _render_failure_details(selected)
+
+    project = st.selectbox("Project (for writing with AI)", configs, key="auto_project_select")
+    current_signature = signature(st.session_state["auto_file_id"], [failure["index"] for failure in selected])
+    col_draft, col_ai = st.columns(2)
+    with col_draft:
+        draft_clicked = st.button(
+            f"📝 Create {len(selected)} draft(s)", key="auto_draft_btn", disabled=not selected,
+            help="Fills the bug report fields from the test results alone: no AI, no cost.",
+        )
+    with col_ai:
+        ai_clicked = st.button(
+            f"🐞 Write {len(selected)} with AI", key="auto_ai_btn",
+            disabled=not 0 < len(selected) <= MAX_BATCH_ROWS,
+            help="Sends each failure to the AI as notes, as the From notes tab does.",
+        )
+    if len(selected) > MAX_BATCH_ROWS:
+        st.caption(f"Writing with AI: the limit is {MAX_BATCH_ROWS} failures per run. Drafts have no limit.")
+
+    if draft_clicked:
+        st.session_state["auto_result"] = {
+            "reports": [draft_report(failure, source_name=uploaded.name) for failure in selected],
+            "errors": [],
+            "usage": {},
+        }
+    if ai_clicked:
+        try:
+            config = load_project_config(CONFIGS_DIR / f"{project}.yaml")
+            client = AIClient(**ai_client_options())
+        except (ProjectConfigError, ValueError) as e:
+            st.error(str(e))
+            return
+        rows = [
+            {
+                "row_number": failure["index"] + 1,
+                "test_case": {"test_id": failure["test_id"], "title": failure["name"], "module": failure["suite"]},
+                "actual_result": failure["message"],
+                "comment": "",
+                "notes": notes_for_failure(failure),
+                "location": failure["test_id"],
+            }
+            for failure in selected
+        ]
+        progress = st.progress(0.0, text="Writing bug reports...")
+        st.session_state["auto_result"] = write_reports(
+            client,
+            build_system_prompt(config, base_prompt_path=BUG_REPORT_PROMPT_PATH),
+            rows,
+            source_name=uploaded.name,
+            on_progress=lambda done, total: progress.progress(done / total, text=f"Written {done} of {total}"),
+        )
+    if draft_clicked or ai_clicked:
+        st.session_state["auto_project"] = project if ai_clicked else uploaded.name.rsplit(".", 1)[0]
+        st.session_state["auto_source"] = uploaded.name
+        st.session_state["auto_signature"] = current_signature
+        st.session_state.pop("auto_open_choice", None)
+
+    if "auto_result" in st.session_state:
+        _render_batch_result(current_signature, prefix="auto", item="Test #{}")
 
 
 configs = list_available_configs(CONFIGS_DIR)
@@ -389,8 +584,10 @@ if not configs:
     st.error("No project configs found in configs/. Add one from configs/_template.yaml.")
     st.stop()
 
-notes_tab, run_tab = st.tabs(["From notes", "From a test run"])
+notes_tab, run_tab, auto_tab = st.tabs(["From notes", "From a test run", "From automated tests"])
 with notes_tab:
     _render_notes_tab(configs)
 with run_tab:
     _render_run_tab(configs)
+with auto_tab:
+    _render_automated_tab(configs)

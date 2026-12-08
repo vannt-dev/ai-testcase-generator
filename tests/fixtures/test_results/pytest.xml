@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="shop" errors="0" failures="2" skipped="1" tests="4" time="0.049" timestamp="2026-12-08T20:50:42.780683+07:00" hostname="ci-runner"><testcase classname="tests.test_cart" name="test_total_adds_prices" time="0.001"><properties><property name="requirement" value="REQ-12" /></properties><failure message="assert 30 == 25&#10; +  where 30 = total([10, 20])">record_property = &lt;function record_property.&lt;locals&gt;.append_property at 0x0000020B9508AD40&gt;
+
+    def test_total_adds_prices(record_property):
+        record_property("requirement", "REQ-12")
+&gt;       assert total([10, 20]) == 25
+E       assert 30 == 25
+E        +  where 30 = total([10, 20])
+
+tests/test_cart.py:10: AssertionError</failure></testcase><testcase classname="tests.test_cart" name="test_total_of_empty_cart" time="0.000" /><testcase classname="tests.test_cart" name="test_discount" time="0.000"><skipped type="pytest.skip" message="discount not built yet">/home/runner/work/shop/tests/test_cart.py:17: discount not built yet</skipped></testcase><testcase classname="tests.test_cart" name="test_checkout_raises" time="0.000"><failure message="KeyError: 'payment_method'">def test_checkout_raises():
+&gt;       raise KeyError("payment_method")
+E       KeyError: 'payment_method'
+
+tests/test_cart.py:23: KeyError</failure></testcase></testsuite></testsuites>

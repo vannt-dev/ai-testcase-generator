@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+- **Bug reports from automated test results.** The Bug Reporter has a new
+  **From automated tests** tab. Upload a JUnit XML report (Maven surefire, Gradle, pytest,
+  jest-junit, Playwright's junit reporter) or a Playwright JSON report, up to 50 MiB, with
+  thousands of tests. The failed tests are listed with their suite, message, duration and
+  attachments; passed, skipped and flaky tests are left out. **Create drafts** turns the
+  picked failures into bug reports without AI: title, steps (with Playwright step titles),
+  expected and actual result from the assertion message, the stack trace head, attachment
+  paths (screenshots, traces), and environment and build from known report properties
+  only. **Write with AI** sends the same details to the existing bug report writer. Any
+  report can be opened in the **From notes** tab to edit every field. A file that is not a
+  test report, is broken or declares a DTD gets a clear error.
 - The **History** page can search and filter the saved runs. Type words from the requirement,
   a test case (id, title, steps, data, expected result), the project or a revision note; pick
   a first and last day; or pick the kinds to show: **Pasted text**, **Uploaded file** or

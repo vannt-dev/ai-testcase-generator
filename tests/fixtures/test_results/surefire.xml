@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="https://maven.apache.org/surefire/maven-surefire-plugin/xsd/surefire-test-report-3.0.xsd" version="3.0" name="com.example.shop.CheckoutTest" time="1.204" tests="6" errors="1" skipped="1" failures="1">
+  <properties>
+    <property name="java.runtime.name" value="OpenJDK Runtime Environment"/>
+    <property name="java.version" value="17.0.9"/>
+    <property name="os.name" value="Linux"/>
+    <property name="os.arch" value="amd64"/>
+    <property name="user.name" value="runner"/>
+    <property name="user.home" value="/home/runner"/>
+    <property name="db.password" value="s3cret"/>
+    <property name="app.version" value="2.4.1"/>
+    <property name="java.class.path" value="/home/runner/work/shop/target/test-classes:/home/runner/.m2/repository/org/junit/jupiter/junit-jupiter-api/5.11.3/junit-jupiter-api-5.11.3.jar"/>
+  </properties>
+  <testcase name="addsItemToCart" classname="com.example.shop.CheckoutTest" time="0.004"/>
+  <testcase name="appliesDiscountCode" classname="com.example.shop.CheckoutTest" time="0.012">
+    <failure message="expected: &lt;90.00&gt; but was: &lt;100.00&gt;" type="org.opentest4j.AssertionFailedError"><![CDATA[org.opentest4j.AssertionFailedError: expected: <90.00> but was: <100.00>
+	at org.junit.jupiter.api.AssertionFailureBuilder.build(AssertionFailureBuilder.java:151)
+	at org.junit.jupiter.api.AssertionFailureBuilder.buildAndThrow(AssertionFailureBuilder.java:132)
+	at org.junit.jupiter.api.AssertEquals.failNotEqual(AssertEquals.java:197)
+	at org.junit.jupiter.api.AssertEquals.assertEquals(AssertEquals.java:182)
+	at org.junit.jupiter.api.Assertions.assertEquals(Assertions.java:1156)
+	at com.example.shop.CheckoutTest.appliesDiscountCode(CheckoutTest.java:42)
+	at java.base/java.lang.reflect.Method.invoke(Method.java:568)
+	at java.base/java.util.ArrayList.forEach(ArrayList.java:1511)
+	at java.base/java.util.ArrayList.forEach(ArrayList.java:1511)
+	at java.base/java.util.ArrayList.forEach(ArrayList.java:1511)
+	at java.base/java.util.ArrayList.forEach(ArrayList.java:1511)
+	at java.base/java.util.ArrayList.forEach(ArrayList.java:1511)
+]]></failure>
+    <rerunFailure message="expected: &lt;90.00&gt; but was: &lt;100.00&gt;" type="org.opentest4j.AssertionFailedError"><![CDATA[org.opentest4j.AssertionFailedError: expected: <90.00> but was: <100.00>
+	at com.example.shop.CheckoutTest.appliesDiscountCode(CheckoutTest.java:42)
+]]></rerunFailure>
+    <system-out><![CDATA[Applying code SAVE10 to cart 31
+[[ATTACHMENT|target/screenshots/appliesDiscountCode.png]]
+]]></system-out>
+  </testcase>
+  <testcase name="placesOrderWithoutAddress" classname="com.example.shop.CheckoutTest" time="0.031">
+    <error message="Cannot invoke &quot;com.example.shop.Address.getCity()&quot; because &quot;address&quot; is null" type="java.lang.NullPointerException"><![CDATA[java.lang.NullPointerException: Cannot invoke "com.example.shop.Address.getCity()" because "address" is null
+	at com.example.shop.ShippingService.quote(ShippingService.java:27)
+	at com.example.shop.CheckoutTest.placesOrderWithoutAddress(CheckoutTest.java:58)
+]]></error>
+  </testcase>
+  <testcase name="paysWithSavedCard" classname="com.example.shop.CheckoutTest" time="0.420">
+    <flakyFailure message="Connection reset" type="java.net.SocketException"><![CDATA[java.net.SocketException: Connection reset
+	at com.example.shop.PaymentClient.charge(PaymentClient.java:88)
+]]></flakyFailure>
+  </testcase>
+  <testcase name="paysWithGiftCard" classname="com.example.shop.CheckoutTest" time="0">
+    <skipped message="Gift cards are not available in this region"/>
+  </testcase>
+  <testcase name="showsOrderSummary" classname="com.example.shop.CheckoutTest" time="0.002"/>
+</testsuite>

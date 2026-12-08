@@ -111,6 +111,7 @@ ai-testcase-generator/
 │   ├── history_filter.py         # Searches and filters the history by text, date and kind
 │   ├── bug_exporters.py          # Bug report Markdown/Excel export
 │   ├── bug_batch.py              # Bug reports from the failed rows of a test run
+│   ├── automated_results.py      # Failed tests from JUnit XML / Playwright JSON, as drafts
 │   ├── automation_inputs.py      # Checks Automation page input before the AI call
 │   ├── automation_validate.py    # Cleans AI automation output (names, references)
 │   ├── playwright_renderer.py    # Renders page objects, specs and the project zip
@@ -457,13 +458,54 @@ The Markdown pastes into GitHub, GitLab, Azure DevOps and Jira Cloud.
 3. Check which status values count as failed (`Failed`, `NG`, `Không đạt`… are
    pre-selected; `Blocked` and `Not run` are not defects)
 4. Click **Write N bug report(s)** (up to 50 per run), adjust titles, severity
-   and priority in the summary, and download one `.xlsx` or `.md` with every report
+   and priority in the summary (or **Open in From notes** to edit every field of
+   one report), and download one `.xlsx` or `.md` with every report
 
 Each report records its source (the file and the row number the spreadsheet
 shows) and covers the core defect report fields of ISTQB and ISO/IEC/IEEE
 29119-3, including reproducibility and build/version. Evidence such as logs,
 screenshots and recordings is attached in the tracker, which also assigns the
 ID, date, reporter and status.
+
+### Draft bug reports from automated test results
+
+1. Open **Bug Reporter** and the **From automated tests** tab
+2. Upload a JUnit XML report (Maven surefire, Gradle, `pytest --junitxml`,
+   jest-junit, Playwright's `junit` reporter, ...) or a Playwright JSON report
+   (`npx playwright test --reporter=json`), up to 50 MiB. The file is read on
+   your machine, without AI; a file that is not a test report gets a clear error
+3. Only the failed tests are listed (suite, test, failure message, duration and
+   the number of attachments). Passed and skipped tests are left out, and so are
+   flaky tests that passed on a retry. Errors outside any test (a Playwright
+   spec that does not load) are shown as a warning. **All N failed tests** is
+   checked; uncheck it to pick some failures from a list
+4. Click **Create N draft(s)**: each draft is filled from the report alone, at
+   no cost:
+   - **Title**: the test name with "expected X, got Y" (or the first line of
+     the failure message)
+   - **Steps**: run the test (its file and line, and the Playwright project);
+     Playwright `test.step` titles follow
+   - **Expected / actual result**: read from the assertion message
+     (`expected: <2> but was: <3>`, `Expected:`/`Received:`, Hamcrest
+     `but: was`, TestNG `expected [2] but found [3]`). When the message does
+     not say, the expected result is that the test passes, and the actual
+     result is the message. The actual result also carries the first lines of
+     the stack trace and the attachment paths, such as Playwright screenshots
+     and traces, or `[[ATTACHMENT|path]]` lines in JUnit output
+   - **Environment / build**: from the report's properties or Playwright
+     metadata. Only known names are used (`os.name`, `browser`,
+     `java.version`, `environment`, `app.version`, ...), so the user names,
+     paths and `-D` values that Maven copies into each report stay out
+   - **Reproducibility**: *Always* when the test failed on every retry or
+     rerun; otherwise *Unknown*, with an open question
+5. Or click **Write N with AI** (up to 50 per run) to have the AI write each
+   report from the same failure details, as the **From notes** tab does
+6. Adjust titles, severity and priority in the summary, or pick one report and
+   **Open in From notes** to edit every field. Then download one `.xlsx` or
+   `.md` file with every report
+
+A report with thousands of failed tests stays responsive: it is read once per
+file, and the export files are built once per set of reports.
 
 ### Generate Playwright tests
 

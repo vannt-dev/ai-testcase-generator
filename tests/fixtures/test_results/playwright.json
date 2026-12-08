@@ -1,0 +1,530 @@
+{
+  "config": {
+    "argv": [
+      "C:\\Program Files\\nodejs\\node.exe",
+      "F:\\ai-agent\\region-snap\\node_modules\\playwright\\cli.js",
+      "test",
+      "--workers=1"
+    ],
+    "configFile": "/home/runner/work/shop/e2e/playwright.config.js",
+    "rootDir": "/home/runner/work/shop/e2e/tests",
+    "failOnFlakyTests": false,
+    "forbidOnly": false,
+    "fullyParallel": false,
+    "globalSetup": null,
+    "globalTeardown": null,
+    "globalTimeout": 0,
+    "grep": {},
+    "grepInvert": null,
+    "maxFailures": 0,
+    "metadata": {
+      "appVersion": "4.2.0",
+      "environment": "staging",
+      "actualWorkers": 1
+    },
+    "preserveOutput": "always",
+    "projects": [
+      {
+        "outputDir": "/home/runner/work/shop/e2e/test-results",
+        "repeatEach": 1,
+        "retries": 1,
+        "metadata": {
+          "appVersion": "4.2.0",
+          "environment": "staging",
+          "actualWorkers": 1
+        },
+        "id": "chromium",
+        "name": "chromium",
+        "testDir": "/home/runner/work/shop/e2e/tests",
+        "testIgnore": [],
+        "testMatch": [
+          "**/*.@(spec|test).?(c|m)[jt]s?(x)"
+        ],
+        "timeout": 30000
+      }
+    ],
+    "filteredProjects": [
+      {
+        "grep": {},
+        "grepInvert": null,
+        "outputDir": "/home/runner/work/shop/e2e/test-results",
+        "repeatEach": 1,
+        "retries": 1,
+        "metadata": {
+          "appVersion": "4.2.0",
+          "environment": "staging",
+          "actualWorkers": 1
+        },
+        "name": "chromium",
+        "testDir": "/home/runner/work/shop/e2e/tests",
+        "snapshotDir": "/home/runner/work/shop/e2e/tests",
+        "testIgnore": [],
+        "testMatch": "**/*.@(spec|test).?(c|m)[jt]s?(x)",
+        "timeout": 30000,
+        "use": {},
+        "dependencies": [],
+        "ignoreSnapshots": false,
+        "__projectId": "chromium"
+      }
+    ],
+    "quiet": false,
+    "reporter": [
+      [
+        "json",
+        {
+          "outputFile": "pw-report.json"
+        }
+      ],
+      [
+        "junit",
+        {
+          "outputFile": "pw-junit.xml"
+        }
+      ]
+    ],
+    "reportSlowTests": {
+      "max": 5,
+      "threshold": 300000
+    },
+    "shard": null,
+    "tags": [],
+    "updateSnapshots": "default",
+    "updateSourceMethod": "patch",
+    "version": "1.65.0",
+    "workers": 1,
+    "webServer": null
+  },
+  "suites": [
+    {
+      "title": "login.spec.js",
+      "file": "login.spec.js",
+      "column": 0,
+      "line": 0,
+      "specs": [],
+      "suites": [
+        {
+          "title": "login",
+          "file": "login.spec.js",
+          "line": 4,
+          "column": 6,
+          "specs": [
+            {
+              "title": "shows a welcome message",
+              "ok": false,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 30000,
+                  "annotations": [
+                    {
+                      "type": "issue",
+                      "description": "JIRA-42",
+                      "location": {
+                        "file": "/home/runner/work/shop/e2e/tests/login.spec.js",
+                        "line": 5,
+                        "column": 3
+                      }
+                    }
+                  ],
+                  "expectedStatus": "passed",
+                  "projectId": "chromium",
+                  "projectName": "chromium",
+                  "results": [
+                    {
+                      "workerIndex": 0,
+                      "parallelIndex": 0,
+                      "status": "failed",
+                      "duration": 10,
+                      "error": {
+                        "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m\"Welcome\"\u001b[39m\nReceived: \u001b[31m\"Hello\"\u001b[39m",
+                        "stack": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m\"Welcome\"\u001b[39m\nReceived: \u001b[31m\"Hello\"\u001b[39m\n    at /home/runner/work/shop/e2e/tests/login.spec.js:10:21",
+                        "location": {
+                          "file": "/home/runner/work/shop/e2e/tests/login.spec.js",
+                          "column": 21,
+                          "line": 10
+                        },
+                        "snippet": " \u001b[90m  8 |\u001b[39m     fs\u001b[33m.\u001b[39mwriteFileSync(testInfo\u001b[33m.\u001b[39moutputPath(\u001b[32m'screenshot.png'\u001b[39m)\u001b[33m,\u001b[39m \u001b[32m'x'\u001b[39m)\u001b[33m;\u001b[39m\n \u001b[90m  9 |\u001b[39m     \u001b[36mawait\u001b[39m testInfo\u001b[33m.\u001b[39mattach(\u001b[32m'screenshot'\u001b[39m\u001b[33m,\u001b[39m { path\u001b[33m:\u001b[39m testInfo\u001b[33m.\u001b[39moutputPath(\u001b[32m'screenshot.png'\u001b[39m)\u001b[33m,\u001b[39m contentType\u001b[33m:\u001b[39m \u001b[32m'image/png'\u001b[39m })\u001b[33m;\u001b[39m\n\u001b[31m\u001b[1m>\u001b[22m\u001b[39m\u001b[90m 10 |\u001b[39m     expect(\u001b[32m'Hello'\u001b[39m)\u001b[33m.\u001b[39mtoBe(\u001b[32m'Welcome'\u001b[39m)\u001b[33m;\u001b[39m\n \u001b[90m    |\u001b[39m                     \u001b[31m\u001b[1m^\u001b[22m\u001b[39m\n \u001b[90m 11 |\u001b[39m   })\u001b[33m;\u001b[39m\n \u001b[90m 12 |\u001b[39m   test(\u001b[32m'passes'\u001b[39m\u001b[33m,\u001b[39m \u001b[36masync\u001b[39m () \u001b[33m=>\u001b[39m { expect(\u001b[35m1\u001b[39m)\u001b[33m.\u001b[39mtoBe(\u001b[35m1\u001b[39m)\u001b[33m;\u001b[39m })\u001b[33m;\u001b[39m\n \u001b[90m 13 |\u001b[39m   test\u001b[33m.\u001b[39mskip(\u001b[32m'skipped one'\u001b[39m\u001b[33m,\u001b[39m \u001b[36masync\u001b[39m () \u001b[33m=>\u001b[39m {})\u001b[33m;\u001b[39m"
+                      },
+                      "errors": [
+                        {
+                          "location": {
+                            "file": "/home/runner/work/shop/e2e/tests/login.spec.js",
+                            "column": 21,
+                            "line": 10
+                          },
+                          "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m\"Welcome\"\u001b[39m\nReceived: \u001b[31m\"Hello\"\u001b[39m\n\n   8 |     fs.writeFileSync(testInfo.outputPath('screenshot.png'), 'x');\n   9 |     await testInfo.attach('screenshot', { path: testInfo.outputPath('screenshot.png'), contentType: 'image/png' });\n> 10 |     expect('Hello').toBe('Welcome');\n     |                     ^\n  11 |   });\n  12 |   test('passes', async () => { expect(1).toBe(1); });\n  13 |   test.skip('skipped one', async () => {});\n    at /home/runner/work/shop/e2e/tests/login.spec.js:10:21"
+                        }
+                      ],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "steps": [
+                        {
+                          "title": "Open the login page",
+                          "duration": 0
+                        },
+                        {
+                          "title": "Sign in as demo user",
+                          "duration": 0
+                        }
+                      ],
+                      "startTime": "2026-12-08T13:50:59.924Z",
+                      "annotations": [
+                        {
+                          "type": "issue",
+                          "description": "JIRA-42",
+                          "location": {
+                            "file": "/home/runner/work/shop/e2e/tests/login.spec.js",
+                            "line": 5,
+                            "column": 3
+                          }
+                        }
+                      ],
+                      "attachments": [
+                        {
+                          "name": "screenshot",
+                          "contentType": "image/png",
+                          "path": "/home/runner/work/shop/e2e/test-results/login-login-shows-a-welcome-message-chromium/attachments/screenshot-2bbd5d16923b3775090757154f921466644c3d2a.png"
+                        },
+                        {
+                          "name": "error-context",
+                          "contentType": "text/markdown",
+                          "path": "/home/runner/work/shop/e2e/test-results/login-login-shows-a-welcome-message-chromium/error-context.md"
+                        }
+                      ],
+                      "errorLocation": {
+                        "file": "/home/runner/work/shop/e2e/tests/login.spec.js",
+                        "column": 21,
+                        "line": 10
+                      }
+                    },
+                    {
+                      "workerIndex": 1,
+                      "parallelIndex": 0,
+                      "status": "failed",
+                      "duration": 10,
+                      "error": {
+                        "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m\"Welcome\"\u001b[39m\nReceived: \u001b[31m\"Hello\"\u001b[39m",
+                        "stack": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m\"Welcome\"\u001b[39m\nReceived: \u001b[31m\"Hello\"\u001b[39m\n    at /home/runner/work/shop/e2e/tests/login.spec.js:10:21",
+                        "location": {
+                          "file": "/home/runner/work/shop/e2e/tests/login.spec.js",
+                          "column": 21,
+                          "line": 10
+                        },
+                        "snippet": " \u001b[90m  8 |\u001b[39m     fs\u001b[33m.\u001b[39mwriteFileSync(testInfo\u001b[33m.\u001b[39moutputPath(\u001b[32m'screenshot.png'\u001b[39m)\u001b[33m,\u001b[39m \u001b[32m'x'\u001b[39m)\u001b[33m;\u001b[39m\n \u001b[90m  9 |\u001b[39m     \u001b[36mawait\u001b[39m testInfo\u001b[33m.\u001b[39mattach(\u001b[32m'screenshot'\u001b[39m\u001b[33m,\u001b[39m { path\u001b[33m:\u001b[39m testInfo\u001b[33m.\u001b[39moutputPath(\u001b[32m'screenshot.png'\u001b[39m)\u001b[33m,\u001b[39m contentType\u001b[33m:\u001b[39m \u001b[32m'image/png'\u001b[39m })\u001b[33m;\u001b[39m\n\u001b[31m\u001b[1m>\u001b[22m\u001b[39m\u001b[90m 10 |\u001b[39m     expect(\u001b[32m'Hello'\u001b[39m)\u001b[33m.\u001b[39mtoBe(\u001b[32m'Welcome'\u001b[39m)\u001b[33m;\u001b[39m\n \u001b[90m    |\u001b[39m                     \u001b[31m\u001b[1m^\u001b[22m\u001b[39m\n \u001b[90m 11 |\u001b[39m   })\u001b[33m;\u001b[39m\n \u001b[90m 12 |\u001b[39m   test(\u001b[32m'passes'\u001b[39m\u001b[33m,\u001b[39m \u001b[36masync\u001b[39m () \u001b[33m=>\u001b[39m { expect(\u001b[35m1\u001b[39m)\u001b[33m.\u001b[39mtoBe(\u001b[35m1\u001b[39m)\u001b[33m;\u001b[39m })\u001b[33m;\u001b[39m\n \u001b[90m 13 |\u001b[39m   test\u001b[33m.\u001b[39mskip(\u001b[32m'skipped one'\u001b[39m\u001b[33m,\u001b[39m \u001b[36masync\u001b[39m () \u001b[33m=>\u001b[39m {})\u001b[33m;\u001b[39m"
+                      },
+                      "errors": [
+                        {
+                          "location": {
+                            "file": "/home/runner/work/shop/e2e/tests/login.spec.js",
+                            "column": 21,
+                            "line": 10
+                          },
+                          "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m\"Welcome\"\u001b[39m\nReceived: \u001b[31m\"Hello\"\u001b[39m\n\n   8 |     fs.writeFileSync(testInfo.outputPath('screenshot.png'), 'x');\n   9 |     await testInfo.attach('screenshot', { path: testInfo.outputPath('screenshot.png'), contentType: 'image/png' });\n> 10 |     expect('Hello').toBe('Welcome');\n     |                     ^\n  11 |   });\n  12 |   test('passes', async () => { expect(1).toBe(1); });\n  13 |   test.skip('skipped one', async () => {});\n    at /home/runner/work/shop/e2e/tests/login.spec.js:10:21"
+                        }
+                      ],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 1,
+                      "steps": [
+                        {
+                          "title": "Open the login page",
+                          "duration": 0
+                        },
+                        {
+                          "title": "Sign in as demo user",
+                          "duration": 0
+                        }
+                      ],
+                      "startTime": "2026-12-08T13:51:00.248Z",
+                      "annotations": [
+                        {
+                          "type": "issue",
+                          "description": "JIRA-42",
+                          "location": {
+                            "file": "/home/runner/work/shop/e2e/tests/login.spec.js",
+                            "line": 5,
+                            "column": 3
+                          }
+                        }
+                      ],
+                      "attachments": [
+                        {
+                          "name": "screenshot",
+                          "contentType": "image/png",
+                          "path": "/home/runner/work/shop/e2e/test-results/login-login-shows-a-welcome-message-chromium-retry1/attachments/screenshot-dfc5760aba5d72e5bcce454913c5accd01b8fcc0.png"
+                        },
+                        {
+                          "name": "error-context",
+                          "contentType": "text/markdown",
+                          "path": "/home/runner/work/shop/e2e/test-results/login-login-shows-a-welcome-message-chromium-retry1/error-context.md"
+                        }
+                      ],
+                      "errorLocation": {
+                        "file": "/home/runner/work/shop/e2e/tests/login.spec.js",
+                        "column": 21,
+                        "line": 10
+                      }
+                    }
+                  ],
+                  "status": "unexpected"
+                }
+              ],
+              "id": "badc1754af1944f68b2b-dc764a8c9f35c65f2f93",
+              "file": "login.spec.js",
+              "line": 5,
+              "column": 3
+            },
+            {
+              "title": "passes",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "chromium",
+                  "projectName": "chromium",
+                  "results": [
+                    {
+                      "workerIndex": 2,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 4,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-08T13:51:00.565Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "badc1754af1944f68b2b-bba1d2f0fc16c88886da",
+              "file": "login.spec.js",
+              "line": 12,
+              "column": 3
+            },
+            {
+              "title": "skipped one",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 30000,
+                  "annotations": [
+                    {
+                      "type": "skip",
+                      "location": {
+                        "file": "/home/runner/work/shop/e2e/tests/login.spec.js",
+                        "line": 13,
+                        "column": 8
+                      }
+                    }
+                  ],
+                  "expectedStatus": "skipped",
+                  "projectId": "chromium",
+                  "projectName": "chromium",
+                  "results": [
+                    {
+                      "workerIndex": 2,
+                      "parallelIndex": 0,
+                      "status": "skipped",
+                      "duration": 0,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-08T13:51:00.587Z",
+                      "annotations": [
+                        {
+                          "type": "skip",
+                          "location": {
+                            "file": "/home/runner/work/shop/e2e/tests/login.spec.js",
+                            "line": 13,
+                            "column": 8
+                          }
+                        }
+                      ],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "skipped"
+                }
+              ],
+              "id": "badc1754af1944f68b2b-ec0d6ba20def5a39ceea",
+              "file": "login.spec.js",
+              "line": 13,
+              "column": 8
+            },
+            {
+              "title": "flaky",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 30000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "chromium",
+                  "projectName": "chromium",
+                  "results": [
+                    {
+                      "workerIndex": 2,
+                      "parallelIndex": 0,
+                      "status": "failed",
+                      "duration": 2,
+                      "error": {
+                        "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32mtrue\u001b[39m\nReceived: \u001b[31mfalse\u001b[39m",
+                        "stack": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32mtrue\u001b[39m\nReceived: \u001b[31mfalse\u001b[39m\n    at /home/runner/work/shop/e2e/tests/login.spec.js:14:61",
+                        "location": {
+                          "file": "/home/runner/work/shop/e2e/tests/login.spec.js",
+                          "column": 61,
+                          "line": 14
+                        },
+                        "snippet": " \u001b[90m 12 |\u001b[39m   test(\u001b[32m'passes'\u001b[39m\u001b[33m,\u001b[39m \u001b[36masync\u001b[39m () \u001b[33m=>\u001b[39m { expect(\u001b[35m1\u001b[39m)\u001b[33m.\u001b[39mtoBe(\u001b[35m1\u001b[39m)\u001b[33m;\u001b[39m })\u001b[33m;\u001b[39m\n \u001b[90m 13 |\u001b[39m   test\u001b[33m.\u001b[39mskip(\u001b[32m'skipped one'\u001b[39m\u001b[33m,\u001b[39m \u001b[36masync\u001b[39m () \u001b[33m=>\u001b[39m {})\u001b[33m;\u001b[39m\n\u001b[31m\u001b[1m>\u001b[22m\u001b[39m\u001b[90m 14 |\u001b[39m   test(\u001b[32m'flaky'\u001b[39m\u001b[33m,\u001b[39m \u001b[36masync\u001b[39m () \u001b[33m=>\u001b[39m { expect(test\u001b[33m.\u001b[39minfo()\u001b[33m.\u001b[39mretry \u001b[33m>\u001b[39m \u001b[35m0\u001b[39m)\u001b[33m.\u001b[39mtoBe(\u001b[36mtrue\u001b[39m)\u001b[33m;\u001b[39m })\u001b[33m;\u001b[39m\n \u001b[90m    |\u001b[39m                                                             \u001b[31m\u001b[1m^\u001b[22m\u001b[39m\n \u001b[90m 15 |\u001b[39m   test(\u001b[32m'slow checkout'\u001b[39m\u001b[33m,\u001b[39m \u001b[36masync\u001b[39m () \u001b[33m=>\u001b[39m { test\u001b[33m.\u001b[39msetTimeout(\u001b[35m200\u001b[39m)\u001b[33m;\u001b[39m \u001b[36mawait\u001b[39m \u001b[36mnew\u001b[39m \u001b[33mPromise\u001b[39m(r \u001b[33m=>\u001b[39m setTimeout(r\u001b[33m,\u001b[39m \u001b[35m1000\u001b[39m))\u001b[33m;\u001b[39m })\u001b[33m;\u001b[39m\n \u001b[90m 16 |\u001b[39m })\u001b[33m;\u001b[39m\n \u001b[90m 17 |\u001b[39m"
+                      },
+                      "errors": [
+                        {
+                          "location": {
+                            "file": "/home/runner/work/shop/e2e/tests/login.spec.js",
+                            "column": 61,
+                            "line": 14
+                          },
+                          "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32mtrue\u001b[39m\nReceived: \u001b[31mfalse\u001b[39m\n\n  12 |   test('passes', async () => { expect(1).toBe(1); });\n  13 |   test.skip('skipped one', async () => {});\n> 14 |   test('flaky', async () => { expect(test.info().retry > 0).toBe(true); });\n     |                                                             ^\n  15 |   test('slow checkout', async () => { test.setTimeout(200); await new Promise(r => setTimeout(r, 1000)); });\n  16 | });\n  17 |\n    at /home/runner/work/shop/e2e/tests/login.spec.js:14:61"
+                        }
+                      ],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-08T13:51:00.588Z",
+                      "annotations": [],
+                      "attachments": [
+                        {
+                          "name": "error-context",
+                          "contentType": "text/markdown",
+                          "path": "/home/runner/work/shop/e2e/test-results/login-login-flaky-chromium/error-context.md"
+                        }
+                      ],
+                      "errorLocation": {
+                        "file": "/home/runner/work/shop/e2e/tests/login.spec.js",
+                        "column": 61,
+                        "line": 14
+                      }
+                    },
+                    {
+                      "workerIndex": 3,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 4,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 1,
+                      "startTime": "2026-12-08T13:51:00.874Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "flaky"
+                }
+              ],
+              "id": "badc1754af1944f68b2b-f9d08db5cdc588ff39b0",
+              "file": "login.spec.js",
+              "line": 14,
+              "column": 3
+            },
+            {
+              "title": "slow checkout",
+              "ok": false,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 200,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "chromium",
+                  "projectName": "chromium",
+                  "results": [
+                    {
+                      "workerIndex": 3,
+                      "parallelIndex": 0,
+                      "status": "timedOut",
+                      "duration": 212,
+                      "error": {
+                        "message": "\u001b[31mTest timeout of 200ms exceeded.\u001b[39m",
+                        "stack": "\u001b[31mTest timeout of 200ms exceeded.\u001b[39m"
+                      },
+                      "errors": [
+                        {
+                          "message": "\u001b[31mTest timeout of 200ms exceeded.\u001b[39m"
+                        }
+                      ],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-12-08T13:51:00.898Z",
+                      "annotations": [],
+                      "attachments": [
+                        {
+                          "name": "error-context",
+                          "contentType": "text/markdown",
+                          "path": "/home/runner/work/shop/e2e/test-results/login-login-slow-checkout-chromium/error-context.md"
+                        }
+                      ]
+                    },
+                    {
+                      "workerIndex": 4,
+                      "parallelIndex": 0,
+                      "status": "timedOut",
+                      "duration": 209,
+                      "error": {
+                        "message": "\u001b[31mTest timeout of 200ms exceeded.\u001b[39m",
+                        "stack": "\u001b[31mTest timeout of 200ms exceeded.\u001b[39m"
+                      },
+                      "errors": [
+                        {
+                          "message": "\u001b[31mTest timeout of 200ms exceeded.\u001b[39m"
+                        }
+                      ],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 1,
+                      "startTime": "2026-12-08T13:51:01.405Z",
+                      "annotations": [],
+                      "attachments": [
+                        {
+                          "name": "error-context",
+                          "contentType": "text/markdown",
+                          "path": "/home/runner/work/shop/e2e/test-results/login-login-slow-checkout-chromium-retry1/error-context.md"
+                        }
+                      ]
+                    }
+                  ],
+                  "status": "unexpected"
+                }
+              ],
+              "id": "badc1754af1944f68b2b-b79ac5bd48ba968a946f",
+              "file": "login.spec.js",
+              "line": 15,
+              "column": 3
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "errors": [],
+  "stats": {
+    "startTime": "2026-12-08T13:50:59.593Z",
+    "duration": 2069.124,
+    "expected": 1,
+    "skipped": 1,
+    "unexpected": 2,
+    "flaky": 1
+  }
+}

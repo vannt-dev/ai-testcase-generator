@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites name="jest tests" tests="5" failures="2" errors="0" time="6.311">
+  <testsuite name="cart totals" errors="0" failures="1" skipped="1" timestamp="2026-12-01T09:14:03" time="0.812" tests="3">
+    <testcase classname="cart totals adds the item prices" name="cart totals adds the item prices" time="0.004">
+      <failure>Error: expect(received).toBe(expected) // Object.is equality
+
+Expected: 25
+Received: 30
+    at Object.toBe (/home/runner/work/shop/src/cart.test.js:9:28)
+    at Promise.then.completed (/home/runner/work/shop/node_modules/jest-circus/build/utils.js:298:28)
+    at new Promise (&lt;anonymous&gt;)
+    at callAsyncCircusFn (/home/runner/work/shop/node_modules/jest-circus/build/utils.js:231:10)
+    at _callCircusTest (/home/runner/work/shop/node_modules/jest-circus/build/run.js:316:40)
+    at processTicksAndRejections (node:internal/process/task_queues:105:5)</failure>
+    </testcase>
+    <testcase classname="cart totals is zero for an empty cart" name="cart totals is zero for an empty cart" time="0.001">
+    </testcase>
+    <testcase classname="cart totals applies a discount" name="cart totals applies a discount" time="0">
+      <skipped/>
+    </testcase>
+  </testsuite>
+  <testsuite name="checkout" errors="0" failures="1" skipped="0" timestamp="2026-12-01T09:14:04" time="5.499" tests="2">
+    <testcase classname="checkout submits the order" name="checkout submits the order" time="5.003">
+      <failure>thrown: "Exceeded timeout of 5000 ms for a test.
+Add a timeout value to this test to increase the timeout, if this is a long-running test. See https://jestjs.io/docs/api#testname-fn-timeout."
+    at test (/home/runner/work/shop/src/checkout.test.js:12:3)
+    at Object.describe (/home/runner/work/shop/src/checkout.test.js:4:1)</failure>
+    </testcase>
+    <testcase classname="checkout shows the payment form" name="checkout shows the payment form" time="0.091">
+    </testcase>
+  </testsuite>
+</testsuites>

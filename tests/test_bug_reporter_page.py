@@ -439,7 +439,8 @@ def test_auto_lists_the_failed_tests_without_ai(monkeypatch):
     assert any("**2** failed" in m.value and "1 flaky" in m.value for m in at.markdown)
     table = at.dataframe[0].value
     assert list(table["Test"]) == ["login › shows a welcome message", "login › slow checkout"]
-    assert len(at.multiselect(key="auto_selected").value) == 2
+    assert at.checkbox(key="auto_all").value is True
+    assert at.button(key="auto_draft_btn").label == "📝 Create 2 draft(s)"
     assert at.button(key="auto_draft_btn").disabled is False
 
 
@@ -531,16 +532,12 @@ def test_auto_ai_errors_name_the_test(monkeypatch):
     assert any("Test #2 (login.spec.js › login › slow checkout [chromium]): boom" in e.value for e in at.error)
 
 
-def test_auto_large_report_starts_with_nothing_selected(monkeypatch):
+def test_auto_picks_all_failures_or_some_of_them(monkeypatch):
     at = _new_page(monkeypatch)
     _upload_report(at, name="many.xml", data=_junit_with_failures(60))
 
-    assert at.multiselect(key="auto_selected").value == []
-    assert at.button(key="auto_draft_btn").disabled is True
-
-    at.button(key="auto_select_all").click().run(timeout=30)
-
-    assert len(at.multiselect(key="auto_selected").value) == 60
+    assert at.checkbox(key="auto_all").value is True
+    assert not any(m.key == "auto_selected" for m in at.multiselect)
     assert at.button(key="auto_draft_btn").disabled is False
     # Writing with AI keeps the batch limit; drafts have none.
     assert at.button(key="auto_ai_btn").disabled is True
@@ -549,9 +546,16 @@ def test_auto_large_report_starts_with_nothing_selected(monkeypatch):
     at.button(key="auto_draft_btn").click().run(timeout=30)
     assert len(at.session_state["auto_result"]["reports"]) == 60
 
-    at.button(key="auto_select_none").click().run(timeout=30)
+    at.checkbox(key="auto_all").uncheck().run(timeout=30)
     assert at.multiselect(key="auto_selected").value == []
+    assert at.button(key="auto_draft_btn").disabled is True
     assert any("different selection" in w.value for w in at.warning)
+
+    at.multiselect(key="auto_selected").select("#3 shop.Suite › case_2").run(timeout=30)
+    assert at.button(key="auto_draft_btn").label == "📝 Create 1 draft(s)"
+    assert at.button(key="auto_ai_btn").disabled is False
+    at.button(key="auto_draft_btn").click().run(timeout=30)
+    assert [r["related_test_id"] for r in at.session_state["auto_result"]["reports"]] == ["shop.Suite.case_2"]
 
 
 def test_auto_new_report_clears_previous_drafts(monkeypatch):
@@ -564,7 +568,7 @@ def test_auto_new_report_clears_previous_drafts(monkeypatch):
 
     assert not at.exception
     assert "auto_result" not in at.session_state
-    assert len(at.multiselect(key="auto_selected").value) == 2
+    assert at.button(key="auto_draft_btn").label == "📝 Create 2 draft(s)"
 
 
 def test_auto_drafts_survive_switching_pages(monkeypatch):
@@ -581,3 +585,13 @@ def test_auto_drafts_survive_switching_pages(monkeypatch):
     assert not at.exception
     assert [r["title"] for r in at.session_state["auto_result"]["reports"]] == PLAYWRIGHT_TITLES
     assert any("playwright.json" in c.value for c in at.caption)
+
+
+def test_auto_run_errors_are_shown(monkeypatch):
+    at = _new_page(monkeypatch)
+    crash = b'{"config": {}, "suites": [], "errors": [{"message": "Error: Cannot find module \'./helpers\'"}]}'
+    _upload_report(at, name="crash.json", data=crash)
+
+    assert not at.exception
+    assert any("Cannot find module" in w.value for w in at.warning)
+    assert not any("No failed tests" in s.value for s in at.success)

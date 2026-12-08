@@ -321,3 +321,16 @@ def test_thousands_of_testcases_parse_quickly():
     assert result["counts"]["failed"] == 2000
     assert result["counts"]["total"] == 6000
     assert elapsed < 5
+
+
+def test_playwright_errors_outside_tests_are_kept():
+    report = {
+        "config": {"version": "1.65.0"},
+        "suites": [],
+        "errors": [{"message": "\x1b[31mError: Cannot find module './helpers'\x1b[39m\nRequire stack:\n- a.spec.ts"}],
+    }
+    result = parse_test_results("crash.json", json.dumps(report).encode())
+
+    assert result["failures"] == []
+    assert result["run_errors"] == ["Error: Cannot find module './helpers'"]
+    assert parse_test_results("pytest.xml", (FIXTURES / "pytest.xml").read_bytes())["run_errors"] == []

@@ -476,8 +476,9 @@ ID, date, reporter and status.
    your machine, without AI; a file that is not a test report gets a clear error
 3. Only the failed tests are listed (suite, test, failure message, duration and
    the number of attachments). Passed and skipped tests are left out, and so are
-   flaky tests that passed on a retry. Pick the failures to report: all of them
-   are picked when there are 20 or fewer, and **Select all** picks the rest
+   flaky tests that passed on a retry. Errors outside any test (a Playwright
+   spec that does not load) are shown as a warning. **All N failed tests** is
+   checked; uncheck it to pick some failures from a list
 4. Click **Create N draft(s)**: each draft is filled from the report alone, at
    no cost:
    - **Title**: the test name with "expected X, got Y" (or the first line of
@@ -502,6 +503,9 @@ ID, date, reporter and status.
 6. Adjust titles, severity and priority in the summary, or pick one report and
    **Open in From notes** to edit every field. Then download one `.xlsx` or
    `.md` file with every report
+
+A report with thousands of failed tests stays responsive: it is read once per
+file, and the export files are built once per set of reports.
 
 ### Generate Playwright tests
 

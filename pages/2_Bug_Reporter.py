@@ -56,9 +56,8 @@ TEXT_FIELDS = [
     "expected_result", "actual_result", "test_data", "related_test_id",
 ]
 XLSX_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-# Up to this many failures are selected when a report is loaded; a bigger report starts empty.
-AUTO_PRESELECT_LIMIT = 20
 AUTO_DETAILS_SHOWN = 20
+QUESTIONS_SHOWN = 50
 
 st.set_page_config(page_title="Bug Reporter — AI Test Case Generator", page_icon="🐞", layout="wide")
 st.title("🐞 Bug Reporter")
@@ -296,20 +295,29 @@ def _render_batch_result(
         total = sum(len(report["open_questions"]) for _, report in with_questions)
         with st.expander(f"Open questions ({total})", expanded=True):
             st.caption("What the test results do not tell. They are part of each exported report.")
-            for number, report in with_questions:
+            if len(with_questions) > QUESTIONS_SHOWN:
+                st.caption(f"The first {QUESTIONS_SHOWN} reports with questions are shown here.")
+            for number, report in with_questions[:QUESTIONS_SHOWN]:
                 questions = "\n".join(f"- {question}" for question in report["open_questions"])
                 st.markdown(f"**#{number} {report['title']}**\n{questions}")
+
+    # Built once per set of reports: with thousands of drafts, rebuilding the files slows every rerun.
+    exports_key = signature(reports)
+    cached = st.session_state.get(f"{prefix}_exports")
+    if not cached or cached[0] != exports_key:
+        cached = (exports_key, to_excel(reports), combined_markdown(reports).encode("utf-8"))
+        st.session_state[f"{prefix}_exports"] = cached
+    _, xlsx_bytes, md_bytes = cached
 
     stem = f"bug_reports_{st.session_state.get(f'{prefix}_project', 'project')}"
     col_xlsx, col_md = st.columns(2)
     with col_xlsx:
         st.download_button(
-            "⬇️ Download .xlsx", to_excel(reports), f"{stem}.xlsx", XLSX_MIME, key=f"download_{prefix}_xlsx"
+            "⬇️ Download .xlsx", xlsx_bytes, f"{stem}.xlsx", XLSX_MIME, key=f"download_{prefix}_xlsx"
         )
     with col_md:
         st.download_button(
-            "⬇️ Download .md", combined_markdown(reports).encode("utf-8"), f"{stem}.md", "text/markdown",
-            key=f"download_{prefix}_md",
+            "⬇️ Download .md", md_bytes, f"{stem}.md", "text/markdown", key=f"download_{prefix}_md"
         )
 
     col_choice, col_open = st.columns([3, 1], vertical_alignment="bottom")
@@ -426,17 +434,13 @@ def _render_run_tab(configs: list[str]) -> None:
         _render_batch_result(current_signature)
 
 
-def _set_auto_selection(labels: list[str]) -> None:
-    # A callback: the multiselect takes the new value before it is drawn.
-    st.session_state["auto_selected"] = labels
-
-
 def _load_test_report(uploaded) -> dict | None:
     """Parse a report once per file (name plus content); reruns reuse it, so a big file is read once."""
     file_id = f"{uploaded.name}:{hashlib.sha256(uploaded.getvalue()).hexdigest()}"
     if st.session_state.get("auto_file_id") != file_id:
         st.session_state["auto_file_id"] = file_id
-        for key in ("auto_result", "auto_signature", "auto_open_choice", "auto_error", "auto_selected"):
+        keys = ("auto_result", "auto_signature", "auto_open_choice", "auto_error", "auto_selected", "auto_all")
+        for key in keys:
             st.session_state.pop(key, None)
         try:
             st.session_state["auto_parsed"] = parse_test_results(uploaded.name, uploaded.getvalue())
@@ -446,12 +450,10 @@ def _load_test_report(uploaded) -> dict | None:
     if st.session_state.get("auto_error"):
         st.error(st.session_state["auto_error"])
         return None
-    parsed = st.session_state["auto_parsed"]
-    if "auto_selected" not in st.session_state:
-        # A new file, or the multiselect's state was dropped while the page or tab was left.
-        labels = [failure_label(failure) for failure in parsed["failures"]]
-        st.session_state["auto_selected"] = labels if len(labels) <= AUTO_PRESELECT_LIMIT else []
-    return parsed
+    # A new file, or the widgets' state was dropped while the page was left: every failure is picked.
+    st.session_state.setdefault("auto_all", True)
+    st.session_state.setdefault("auto_selected", [])
+    return st.session_state["auto_parsed"]
 
 
 def _render_failure_details(failures: list[dict]) -> None:
@@ -489,8 +491,14 @@ def _render_automated_tab(configs: list[str]) -> None:
         f"{parsed['format']}: {counts['total']} test(s), **{counts['failed']}** failed, "
         f"{counts['skipped']} skipped, {counts['passed']} passed{flaky}. Only the failed tests are listed."
     )
+    if parsed["run_errors"]:
+        st.warning(
+            "The test run reported errors outside any test, so some tests may not have run:\n\n"
+            + "\n".join(f"- {error}" for error in parsed["run_errors"][:10])
+        )
     if not failures:
-        st.success("No failed tests in this report.")
+        if not parsed["run_errors"]:
+            st.success("No failed tests in this report.")
         return
 
     st.dataframe(
@@ -510,13 +518,13 @@ def _render_automated_tab(configs: list[str]) -> None:
         hide_index=True,
         width="stretch",
     )
-    by_label = {failure_label(failure): failure for failure in failures}
-    labels = list(by_label)
-    col_all, col_none = st.columns(2)
-    col_all.button(f"Select all {len(labels)}", key="auto_select_all", on_click=_set_auto_selection, args=(labels,))
-    col_none.button("Clear the selection", key="auto_select_none", on_click=_set_auto_selection, args=([],))
-    chosen = st.multiselect("Failures to turn into bug reports", labels, key="auto_selected")
-    selected = [by_label[label] for label in chosen if label in by_label]
+    # A checkbox for "all": thousands of chips in a multiselect make the browser slow.
+    if st.checkbox(f"All {len(failures)} failed tests", key="auto_all"):
+        selected = failures
+    else:
+        by_label = {failure_label(failure): failure for failure in failures}
+        chosen = st.multiselect("Failures to turn into bug reports", list(by_label), key="auto_selected")
+        selected = [by_label[label] for label in chosen if label in by_label]
     if selected:
         _render_failure_details(selected)
 

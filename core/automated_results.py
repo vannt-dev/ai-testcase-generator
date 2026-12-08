@@ -55,8 +55,9 @@ class ReportParseError(ValueError):
 
 def parse_test_results(name: str, data: bytes) -> dict:
     """
-    Read a .xml (JUnit) or .json (Playwright) report. Returns {"format", "failures", "counts"};
-    each failure is a dict (see _failure). Raises ReportParseError with a user-facing message.
+    Read a .xml (JUnit) or .json (Playwright) report. Returns {"format", "failures", "counts",
+    "run_errors"}; each failure is a dict (see _failure), run_errors are the first lines of errors
+    outside any test (a spec that does not load). Raises ReportParseError with a user-facing message.
     """
     suffix = name.rsplit(".", 1)[-1].lower() if "." in name else ""
     if suffix not in ("xml", "json"):
@@ -226,7 +227,7 @@ def _parse_junit(data: bytes) -> dict:
         walk(holder, "", {})
     else:
         walk(root, root.get("name", ""), _properties(root))
-    return {"format": "JUnit XML", "failures": failures, "counts": counts}
+    return {"format": "JUnit XML", "failures": failures, "counts": counts, "run_errors": []}
 
 
 def _junit_case(case: Element, suite: str, suite_properties: dict) -> dict | None:
@@ -322,7 +323,13 @@ def _parse_playwright(data: bytes) -> dict:
 
     for top in _dicts(report["suites"]):
         walk(top, "", [])
-    return {"format": "Playwright JSON", "failures": failures, "counts": counts}
+    run_errors = [_first_line(_clean(error.get("message", ""))) for error in _dicts(report.get("errors"))]
+    return {
+        "format": "Playwright JSON",
+        "failures": failures,
+        "counts": counts,
+        "run_errors": [error for error in run_errors if error],
+    }
 
 
 def _dicts(value) -> list[dict]:

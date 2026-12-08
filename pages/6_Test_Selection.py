@@ -14,6 +14,7 @@ from core.ai_sidebar import ai_client_options, render_ai_settings
 from core.automated_results import ReportParseError, parse_test_results
 from core.excel_exporter import export_to_excel
 from core.file_import import FileImportError, parse_uploaded_rows
+from core.gherkin_exporter import export_to_gherkin
 from core.prompt_builder import TEST_SELECTION_PROMPT_PATH, load_base_prompt
 from core.risk_selection import (
     DEFAULT_MINUTES,
@@ -74,8 +75,10 @@ def _uploaded_cases() -> tuple[list[dict], str]:
         return [], ""
     headers = [header for header in rows[0] if str(header).strip()]
     file_id = _file_id(uploaded)
-    if st.session_state.get("sel_mapped_file") != file_id:
-        # A new file: guess every column again from its headers (no AI).
+    dropped = any(f"sel_map_{field}" not in st.session_state for field in MAPPED_FIELDS)
+    if st.session_state.get("sel_mapped_file") != file_id or dropped:
+        # A new file, or the pickers' state was dropped while the page was left: guess every
+        # column again from its headers (no AI).
         st.session_state["sel_mapped_file"] = file_id
         for field, header in guess_mapping(headers).items():
             st.session_state[f"sel_map_{field}"] = header
@@ -162,13 +165,15 @@ files_text = st.text_area(
          "module Checkout); requirement ids in the text count when a test case covers them.",
 )
 diff_file = st.file_uploader("Or upload a diff or patch", type=["diff", "patch", "txt"], key="sel_diff_file")
+change_texts = [files_text]
 if diff_file is not None:
     data = diff_file.getvalue()
     if len(data) > MAX_DIFF_BYTES:
         st.error(f"{diff_file.name} is larger than {MAX_DIFF_BYTES // (1024 * 1024)} MiB; paste the --stat output.")
     else:
-        files_text = f"{files_text}\n{data.decode('utf-8', errors='replace')}"
-change = build_change(requirement_ids, modules, files_text, known_requirement_ids(cases))
+        # Read apart from the pasted text: in a diff only the file headers name files.
+        change_texts.append(data.decode("utf-8", errors="replace"))
+change = build_change(requirement_ids, modules, change_texts, known_requirement_ids(cases))
 if change["files"]:
     shown = ", ".join(change["files"][:10]) + (" ..." if len(change["files"]) > 10 else "")
     st.caption(f"{len(change['files'])} changed file(s): {shown}")
@@ -240,7 +245,7 @@ elif selection["stopped_by"] == "top N":
 
 result = selection_result(chosen, criteria)
 stem = f"selected_tests_{file_stem or 'project'}"
-col_csv, col_excel, col_tool = st.columns(3)
+col_csv, col_excel, col_gherkin, col_tool = st.columns(4)
 col_csv.download_button(
     "⬇️ Download selection (CSV)", data=selection_csv(chosen), file_name=f"{stem}.csv", mime="text/csv",
     disabled=not chosen, key="sel_csv_download",
@@ -250,6 +255,10 @@ col_excel.download_button(
     "⬇️ Download selected test cases (Excel)", data=export_to_excel(result), file_name=f"{stem}.xlsx",
     mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", disabled=not chosen,
     key="sel_excel_download",
+)
+col_gherkin.download_button(
+    "⬇️ Download Gherkin (.feature)", data=export_to_gherkin(result, feature_name=file_stem or "project"),
+    file_name=f"{stem}.feature", mime="text/plain", disabled=not chosen, key="sel_gherkin_download",
 )
 render_tm_export(col_tool, result, stem, disabled=not chosen, key="sel_tm")
 

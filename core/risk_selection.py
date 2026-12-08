@@ -111,9 +111,12 @@ def _tokens(text) -> list[str]:
 
 
 def normalise_name(text) -> str:
-    """A test name to compare: words as `_tokens` gives them, without a leading "test"."""
+    """
+    A test name to compare: words as `_tokens` gives them, without a leading "test" word
+    ("test_successful_login"); one followed by a number is kept, as in the id TEST_001.
+    """
     words = _tokens(text)
-    if len(words) > 1 and words[0] == "test":
+    if len(words) > 1 and words[0] == "test" and not words[1].isdigit():
         words = words[1:]
     return " ".join(words)
 
@@ -189,21 +192,26 @@ def known_requirement_ids(cases: list[dict]) -> list[str]:
     return list(dict.fromkeys(item for case in cases for item in parse_covers(case.get("covers"))))
 
 
-def build_change(requirement_ids: str = "", modules: str = "", files: str = "", known_ids=()) -> dict:
+def build_change(requirement_ids: str = "", modules: str = "", files: str | list[str] = "",
+                 known_ids=()) -> dict:
     """
     The change to rank against: {"requirement_ids", "modules", "files"}. Typed ids are kept
     (spelled as the cases spell them when they cover one); a requirement id the pasted files
-    or diff text mention (a commit message, say) is added when a case covers it.
+    or diff text mention (a commit message, say) is added when a case covers it. `files` is
+    one text or several (pasted paths and an uploaded diff), each read on its own.
     """
+    texts = [files] if isinstance(files, str) else list(files)
     known = {_id_key(item): item for item in known_ids}
     ids: dict[str, str] = {}
     for item in _terms(requirement_ids, _ID_SEPARATOR):
         ids.setdefault(_id_key(item), known.get(_id_key(item), item))
-    for match in _ID_IN_TEXT.finditer(str(files or "")):
-        key = _id_key(match.group(0))
-        if key in known:
-            ids.setdefault(key, known[key])
-    return {"requirement_ids": list(ids.values()), "modules": _terms(modules), "files": parse_changed_files(files)}
+    for text in texts:
+        for match in _ID_IN_TEXT.finditer(str(text or "")):
+            key = _id_key(match.group(0))
+            if key in known:
+                ids.setdefault(key, known[key])
+    paths = [path for text in texts for path in parse_changed_files(text)]
+    return {"requirement_ids": list(ids.values()), "modules": _terms(modules), "files": list(dict.fromkeys(paths))}
 
 
 # --- test reports ---
@@ -216,7 +224,8 @@ class ReportMatcher:
     - "normalised": the same once case, accents, separators, camelCase and a leading "test"
       are set aside ("test_successful_login" is "Successful login");
     - "id in name": a case's test id (one with a digit) appears in its name as whole words
-      ("TC_LOGIN_1 logs in"), the longest id first, so TC_LOGIN_10 is not TC_LOGIN_1.
+      ("TC_LOGIN_1 logs in"), the longest id first, so TC_LOGIN_10 is not TC_LOGIN_1. Only
+      ids with both letters and digits are searched for: a bare number would match too much.
 
     At each step the first case in table order wins.
     """
@@ -234,7 +243,11 @@ class ReportMatcher:
                 normalised = normalise_name(value)
                 if normalised:
                     self._normalised[slot].setdefault(normalised, position)
-                    if field == "test_id" and any(c.isdigit() for c in normalised):
+                    # Only an id with a letter and a digit is searched for inside names.
+                    words = normalised.split()
+                    if field == "test_id" and any(w.isdigit() for w in words) and not all(
+                        w.isdigit() for w in words
+                    ):
                         contained.append((normalised, position))
         self._contained = sorted(contained, key=lambda item: (-len(item[0]), item[1]))
 

@@ -191,3 +191,46 @@ def test_an_uploaded_diff_links_the_module_of_its_files(monkeypatch):
     rows = {row["test_id"]: row for row in at.session_state["sel_selection"]["rows"]}
     assert "matches changed file src/checkout/card.ts" in rows["TC_PAY_001"]["reason"]
     assert _selected_ids(at)[0] == "TC_PAY_001"
+
+
+def test_a_budget_smaller_than_the_first_case_selects_nothing_without_errors(monkeypatch):
+    at = _upload_set(_new_page(monkeypatch))
+
+    at.number_input(key="sel_budget").set_value(1.0).run(timeout=30)
+
+    assert not at.exception
+    assert _selected_ids(at) == []
+    assert any("Selected 0 of 4" in w.value for w in at.warning)
+    assert at.button(key="sel_explain_btn").disabled is True
+
+
+def test_columns_are_guessed_again_when_their_widgets_were_dropped(monkeypatch):
+    at = _upload_set(_new_page(monkeypatch))
+    assert at.session_state["sel_map_test_id"] == "Test ID"
+
+    # Leaving the upload (another source) drops the column pickers' state.
+    at.radio(key="sel_source").set_value("This session's Generator result").run(timeout=30)
+    at.radio(key="sel_source").set_value("An uploaded file").run(timeout=30)
+    at.file_uploader(key="sel_cases_file").set_value(("set.csv", CSV_SET, "text/csv")).run(timeout=30)
+
+    assert not at.exception
+    assert at.session_state["sel_map_test_id"] == "Test ID"
+    assert len(_selected_ids(at)) == 4
+
+
+def test_pasted_paths_and_an_uploaded_diff_both_count(monkeypatch):
+    at = _new_page(monkeypatch, SESSION_RESULT)
+    diff = b"diff --git a/src/checkout/card.ts b/src/checkout/card.ts\n+++ b/src/checkout/card.ts\n"
+
+    at.text_area(key="sel_files").set_value("src/search/index.ts").run(timeout=30)
+    at.file_uploader(key="sel_diff_file").upload("change.diff", diff, "text/x-diff").run(timeout=30)
+
+    rows = {row["test_id"]: row for row in at.session_state["sel_selection"]["rows"]}
+    assert "src/search/index.ts" in rows["TC_SEARCH_001"]["reason"]
+    assert "src/checkout/card.ts" in rows["TC_PAY_001"]["reason"]
+
+
+def test_gherkin_download_is_offered(monkeypatch):
+    at = _new_page(monkeypatch, SESSION_RESULT)
+
+    assert any("Gherkin" in button.label for button in at.get("download_button"))

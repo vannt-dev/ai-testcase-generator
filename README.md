@@ -601,8 +601,8 @@ Cut the list to the first **N** cases, to a **time budget** in minutes, or both.
 minutes come from the duration column of the uploaded file, else the average time the
 reports give for it, else a default you set. The cut keeps the ranking's order: it stops at
 the first case that does not fit instead of skipping ahead to shorter ones. Download the
-selection as CSV (rank, score parts, minutes, reason), as Excel, or in a test management
-tool's CSV format (TestRail, Xray, Zephyr Scale, Qase).
+selection as CSV (rank, score parts, minutes, reason), as Excel or Gherkin, or in a test
+management tool's CSV format (TestRail, Xray, Zephyr Scale, Qase).
 
 **Explain with AI** is optional: it sends the change and the selected cases with their
 scores to the AI chosen in the sidebar, for a short rationale to paste into a test plan or a

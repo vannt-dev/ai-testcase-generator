@@ -468,3 +468,38 @@ def test_selection_result_is_a_set_the_exporters_take_in_rank_order():
     assert [case["test_id"] for case in result["test_cases"]] == ["TC2", "TC1"]
     assert result["summary"]["total"] == 2
     assert export_to_excel(result)[:2] == b"PK"
+
+
+def test_change_files_can_come_from_several_texts():
+    diff = "diff --git a/src/cart/a.ts b/src/cart/a.ts\n--- a/src/cart/a.ts\n+++ b/src/cart/a.ts\n"
+
+    change = build_change(files=["src/checkout/pay.ts\nAC-7 fixed", diff], known_ids=["AC-7"])
+
+    assert change["files"] == ["src/checkout/pay.ts", "src/cart/a.ts"]
+    assert change["requirement_ids"] == ["AC-7"]
+
+
+def test_a_test_id_like_test_001_is_not_matched_by_its_number_alone():
+    matcher = ReportMatcher([_case("TEST_001", title="Open the shop"), _case("123", title="Close it")])
+
+    assert normalise_name("TEST_001") == "test 001"
+    assert matcher.match({"name": "loads 001 items", "test_id": "x"}) is None
+    assert matcher.match({"name": "has 123 rows", "test_id": "x"}) is None
+    assert matcher.match({"name": "TEST_001 opens the shop", "test_id": "x"}) == (0, "id in name")
+
+
+def test_every_export_format_takes_a_sparse_uploaded_selection():
+    from core.gherkin_exporter import export_to_gherkin
+    from core.tm_exporters import EXPORT_FORMATS, export_for_tool
+
+    cases = cases_from_rows([{"ID": "C1", "Title": ""}, {"ID": "", "Title": "Only a title"}],
+                            guess_mapping(["ID", "Title"]))
+    result = selection_result(rank_tests(cases))
+
+    for tool in EXPORT_FORMATS:
+        data, _, _ = export_for_tool(tool, result, "stem")
+        assert data
+    assert export_to_excel(result)[:2] == b"PK"
+    assert export_to_gherkin(result, feature_name="x")
+    assert export_to_excel(selection_result([]))[:2] == b"PK"
+    assert selection_csv([]).decode("utf-8-sig").startswith("Rank,")

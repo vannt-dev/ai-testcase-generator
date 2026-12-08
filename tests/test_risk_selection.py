@@ -518,7 +518,9 @@ def test_report_history_is_fast_on_large_sets():
     history = report_history(cases, reports)
     elapsed = time.perf_counter() - started
 
-    assert elapsed < 2.0, f"report_history took {elapsed:.1f} s"
+    # About 0.4 s on a quiet machine, 1.4 s on a busy one; scanning every id for every test
+    # took 40-50 s. 10 s leaves room for slow CI runners and still catches that path.
+    assert elapsed < 10.0, f"report_history took {elapsed:.1f} s"
     assert len(history["cases"]) == 3000
     assert history["cases"][0]["matched_by"] == ["id in name"]
     assert history["cases"][3]["failed_runs"] == 3

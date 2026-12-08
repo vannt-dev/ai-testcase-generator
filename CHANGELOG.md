@@ -2,6 +2,18 @@
 
 ## [Unreleased]
 
+- **Risk-based test selection.** A new **Test Selection** page ranks a test case set (this
+  session's or an uploaded `.xlsx`/`.csv`, columns guessed by name) against a change:
+  changed requirement ids, modules, and changed files or a pasted/uploaded git diff. Each
+  case gets score = impact × likelihood from a fixed formula shown on the page, with no
+  AI: impact 3/2/1 for a covered changed requirement, a changed module or file, or neither;
+  likelihood from priority, the runs it failed in across uploaded JUnit/Playwright reports
+  (matched by name, exactly or normalised, or by a test id in the name) and defect-prone
+  areas you list. Every row shows its score parts and reason. Cut to the first N cases or a
+  time budget (durations from the file, the reports, or a default) and download the
+  selection as CSV, Excel, Gherkin or a test management tool's CSV. **Explain with AI**
+  writes a short rationale without changing the selection. The automated results reader now
+  also lists every test of a report with its status and time.
 - **Bug reports from automated test results.** The Bug Reporter has a new
   **From automated tests** tab. Upload a JUnit XML report (Maven surefire, Gradle, pytest,
   jest-junit, Playwright's junit reporter) or a Playwright JSON report, up to 50 MiB, with

@@ -2,7 +2,8 @@
 Failed tests from automated test reports: JUnit XML (Maven surefire, pytest
 --junitxml, jest-junit, Playwright's junit reporter, ...) and Playwright's JSON
 reporter. Parsing is offline and needs no AI; passed, skipped and flaky tests
-(passed on a retry) are left out. draft_report turns one failure into a bug
+(passed on a retry) are left out of the failures, and every test is listed with
+its status and time in "tests". draft_report turns one failure into a bug
 report draft with the fields of the Bug Reporter.
 """
 import json
@@ -56,8 +57,11 @@ class ReportParseError(ValueError):
 def parse_test_results(name: str, data: bytes) -> dict:
     """
     Read a .xml (JUnit) or .json (Playwright) report. Returns {"format", "failures", "counts",
-    "run_errors"}; each failure is a dict (see _failure), run_errors are the first lines of errors
-    outside any test (a spec that does not load). Raises ReportParseError with a user-facing message.
+    "run_errors", "tests"}; each failure is a dict (see _failure), run_errors are the first lines
+    of errors outside any test (a spec that does not load), and tests lists every test in the
+    report as {"name", "test_id", "suite", "status", "duration"} with status "passed", "failed",
+    "skipped" or "flaky" (passed on a retry) and the duration in seconds (None when not given).
+    Raises ReportParseError with a user-facing message.
     """
     suffix = name.rsplit(".", 1)[-1].lower() if "." in name else ""
     if suffix not in ("xml", "json"):
@@ -202,7 +206,7 @@ def _parse_junit(data: bytes) -> dict:
         raise ReportParseError(
             f"The XML file is not a JUnit report: its root element is <{root.tag}>, not <testsuites> or <testsuite>."
         )
-    failures, counts = [], {"total": 0, "failed": 0, "skipped": 0, "passed": 0}
+    failures, counts, tests = [], {"total": 0, "failed": 0, "skipped": 0, "passed": 0}, []
 
     def walk(element: Element, suite: str, properties: dict) -> None:
         for child in element:
@@ -215,10 +219,16 @@ def _parse_junit(data: bytes) -> dict:
                 if failure is None:
                     skipped = any(_local(c.tag) == "skipped" for c in child)
                     counts["skipped" if skipped else "passed"] += 1
+                    flaky = any(_local(c.tag) in ("flakyFailure", "flakyError") for c in child)
+                    status = "skipped" if skipped else "flaky" if flaky else "passed"
                 else:
                     counts["failed"] += 1
                     failure["index"] = len(failures)
                     failures.append(failure)
+                    status = "failed"
+                name, test_id = _junit_identity(child)
+                tests.append(_test_entry(name, test_id, suite or child.get("classname", "").strip(),
+                                         status, _duration(child.get("time"))))
 
     if _local(root.tag) == "testsuite":
         # A bare <testsuite> root (surefire): walk it as the only child of a <testsuites>.
@@ -227,7 +237,18 @@ def _parse_junit(data: bytes) -> dict:
         walk(holder, "", {})
     else:
         walk(root, root.get("name", ""), _properties(root))
-    return {"format": "JUnit XML", "failures": failures, "counts": counts, "run_errors": []}
+    return {"format": "JUnit XML", "failures": failures, "counts": counts, "run_errors": [], "tests": tests}
+
+
+def _test_entry(name: str, test_id: str, suite: str, status: str, duration: float | None) -> dict:
+    return {"name": name, "test_id": test_id, "suite": suite, "status": status, "duration": duration}
+
+
+def _junit_identity(case: Element) -> tuple[str, str]:
+    """The test's name, and its id: the class name and the name (the name alone if it has both)."""
+    name = case.get("name", "").strip() or "(unnamed test)"
+    classname = case.get("classname", "").strip()
+    return name, name if not classname or name.startswith(classname) else f"{classname}.{name}"
 
 
 def _junit_case(case: Element, suite: str, suite_properties: dict) -> dict | None:
@@ -243,9 +264,8 @@ def _junit_case(case: Element, suite: str, suite_properties: dict) -> dict | Non
     attachments = list(dict.fromkeys(path.strip() for path in _ATTACHMENT.findall(output)))
     expected, actual = _expected_actual(message_attr + "\n" + body)
 
-    name = case.get("name", "").strip() or "(unnamed test)"
+    name, test_id = _junit_identity(case)
     classname = case.get("classname", "").strip()
-    test_id = name if not classname or name.startswith(classname) else f"{classname}.{name}"
     location = case.get("file", "").strip()
     if location and case.get("line"):
         location += f":{case.get('line')}"
@@ -292,7 +312,7 @@ def _parse_playwright(data: bytes) -> dict:
         for p in config.get("projects", []) if isinstance(p, dict)
     }
     version = str(config.get("version", "")).strip()
-    failures = []
+    failures, tests = [], []
     counts = {"total": 0, "failed": 0, "skipped": 0, "passed": 0, "flaky": 0}
 
     def walk(suite: dict, file: str, titles: list[str]) -> None:
@@ -301,6 +321,13 @@ def _parse_playwright(data: bytes) -> dict:
             for test in _dicts(spec.get("tests")):
                 counts["total"] += 1
                 status = test.get("status")
+                name, test_id = _playwright_identity(spec, test, file, titles)
+                results = _dicts(test.get("results"))
+                tests.append(_test_entry(
+                    name, test_id, file,
+                    {"skipped": "skipped", "flaky": "flaky", "unexpected": "failed"}.get(status, "passed"),
+                    _milliseconds(results[-1].get("duration")) if results else None,
+                ))
                 if status == "skipped":
                     counts["skipped"] += 1
                 elif status == "flaky":
@@ -329,6 +356,7 @@ def _parse_playwright(data: bytes) -> dict:
         "failures": failures,
         "counts": counts,
         "run_errors": [error for error in run_errors if error],
+        "tests": tests,
     }
 
 
@@ -344,6 +372,14 @@ def _step_titles(steps) -> list[str]:
             titles.append(title)
         titles.extend(_step_titles(step.get("steps")))
     return titles
+
+
+def _playwright_identity(spec: dict, test: dict, file: str, titles: list[str]) -> tuple[str, str]:
+    """The test's name (describe titles and its own, joined by " › ") and its id (file, name, project)."""
+    name = " › ".join([t for t in titles if t] + [str(spec.get("title", "")).strip() or "(unnamed test)"])
+    spec_file = str(spec.get("file", "") or file)
+    project = str(test.get("projectName", "") or "")
+    return name, f"{spec_file} › {name}" + (f" [{project}]" if project else "")
 
 
 def _playwright_test(spec: dict, test: dict, file: str, titles: list[str], properties: dict, prefix) -> dict:
@@ -377,7 +413,7 @@ def _playwright_test(spec: dict, test: dict, file: str, titles: list[str], prope
         if text not in annotations:
             annotations.append(text)
 
-    name = " › ".join([t for t in titles if t] + [str(spec.get("title", "")).strip() or "(unnamed test)"])
+    name, test_id = _playwright_identity(spec, test, file, titles)
     spec_file = str(spec.get("file", "") or file)
     project = str(test.get("projectName", "") or "")
     location = f"{spec_file}:{spec['line']}" if spec_file and spec.get("line") else spec_file
@@ -385,7 +421,7 @@ def _playwright_test(spec: dict, test: dict, file: str, titles: list[str], prope
     return _failure(
         suite=file,
         name=name,
-        test_id=f"{spec_file} › {name}" + (f" [{project}]" if project else ""),
+        test_id=test_id,
         kind=str(last.get("status", "") or "failed"),
         message=_first_line(details),
         details=details,

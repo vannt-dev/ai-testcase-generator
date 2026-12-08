@@ -50,6 +50,9 @@ needed.
 - Turns web test cases into a runnable Playwright + TypeScript project (page objects, specs, zip download)
 - Writes API test cases for projects that list `api` as a platform, and turns them into Playwright API tests in the same project
 - Repairs broken locators in a Playwright page object from the error and the page's current HTML, and shows a diff before you download
+- Ranks test cases by risk after a change (changed requirement ids, modules, files or a git
+  diff, past JUnit/Playwright failures, defect-prone areas) with a fixed formula, no AI, and
+  picks the ones to run first within N cases or a time budget
 
 ## Architecture
 
@@ -65,6 +68,7 @@ flowchart TB
   bug["Bug Reporter<br/>bug reports"]
   auto["Automation<br/>Playwright web<br/>and API tests"]
   heal["Heal Locators<br/>repaired<br/>page object"]
+  sel["Test Selection<br/>risk-ranked<br/>cases to run first"]
 
   ai <-.-> core
   req --> core
@@ -75,6 +79,7 @@ flowchart TB
   core --> bug
   core --> auto
   core --> heal
+  core --> sel
 ```
 
 ## Directory structure
@@ -87,7 +92,8 @@ ai-testcase-generator/
 │   ├── 2_Bug_Reporter.py        # Bug reports from rough notes, Markdown/Excel export
 │   ├── 3_Automation.py          # Playwright project from web and API test cases
 │   ├── 4_Heal_Locators.py       # Repairs broken locators in a page object
-│   └── 5_History.py             # Saved generation runs: view, re-export, delete
+│   ├── 5_History.py             # Saved generation runs: view, re-export, delete
+│   └── 6_Test_Selection.py      # Risk-based ranking and selection of test cases
 ├── core/
 │   ├── ai_client.py              # Calls the AI provider (retry, pricing, structured output)
 │   ├── ai_providers.py           # The providers and what each needs (key, model, address)
@@ -112,6 +118,7 @@ ai-testcase-generator/
 │   ├── bug_exporters.py          # Bug report Markdown/Excel export
 │   ├── bug_batch.py              # Bug reports from the failed rows of a test run
 │   ├── automated_results.py      # Failed tests from JUnit XML / Playwright JSON, as drafts
+│   ├── risk_selection.py         # Risk score per test case, matching to reports, time cut
 │   ├── automation_inputs.py      # Checks Automation page input before the AI call
 │   ├── automation_validate.py    # Cleans AI automation output (names, references)
 │   ├── playwright_renderer.py    # Renders page objects, specs and the project zip
@@ -134,7 +141,8 @@ ai-testcase-generator/
 │   ├── run_column_mapping_system_prompt.md
 │   ├── automation_system_prompt.md # Turns web test cases into Playwright steps
 │   ├── api_automation_system_prompt.md # Turns API test cases into request steps
-│   └── locator_healing_system_prompt.md # Repairs broken locators, flags possible bugs
+│   ├── locator_healing_system_prompt.md # Repairs broken locators, flags possible bugs
+│   └── test_selection_system_prompt.md # Explains a risk-based selection, without changing it
 ├── scripts/render_automation_fixture.py # Renders the fixture project CI type-checks
 ├── tests/                        # pytest (core logic + all Streamlit pages)
 ├── .github/workflows/tests.yml   # CI: pytest, plus tsc on a generated Playwright project
@@ -554,6 +562,51 @@ upload — becomes `test.fixme` with a TODO.
 Only the locator lines change; each healed line gets a `// healed:` comment.
 When the AI says the element is gone or the app's behaviour changed, check the
 app before touching the test: it may be a real bug.
+
+### Pick the tests to run first after a change
+
+1. Open **Test Selection** in Streamlit's page navigation
+2. Take the test cases generated in this session, or upload a set (`.xlsx`/`.csv`): this
+   app's Excel export, or a sheet from another tool. Columns are guessed from their names
+   (Test ID / ID, Title, Module / Section, Priority, Covers / References, Estimate /
+   Duration), without AI; change them under **Columns**
+3. Say what changed: requirement ids (as the test cases list them in **Covers**), modules or
+   components, and changed files. Paste or upload `git diff`, `git diff --stat`,
+   `--name-status` or `--name-only` output, or one path a line. A path links the test cases
+   whose module is in it (`src/checkout/pay.ts` links module Checkout, `src/orders/...` links
+   Order); requirement ids in a pasted commit message count when a test case covers them
+4. Optionally upload recent JUnit XML or Playwright JSON reports, one file per run, and list
+   defect-prone areas (modules or words of a title)
+
+Each test case gets **score = impact × likelihood**, with the formula shown on the page:
+
+| Part | Points |
+|------|--------|
+| Impact | 3: covers a changed requirement id; 2: its module is a changed module or matches a changed file; 1: neither |
+| Priority | High 3, Medium 2, Low 1 (P1, Critical, Normal, Minor... are read too; not set counts as Medium, and the reason says so) |
+| Recent failures | 1 per run the test failed in, up to 3 |
+| Defect-prone area | 2 when its module or title has a listed area |
+
+Likelihood is priority + failures + defect-prone points. Equal scores go by impact, then
+by the number of failed runs, then by the order of the set, so the same input always gives
+the same order. Each row shows its score parts and the reason in words.
+
+A report test belongs to a test case when its id or title is the case's test id or title,
+exactly or once case, accents, `_`/`-`, camelCase and a leading `test` are set aside
+(`test_successful_login` is "Successful login"), or when the case's test id is in its name
+as whole words (`TC_LOGIN_1 logs in`, which is not `TC_LOGIN_10`). Report tests that match
+no case are listed, so a naming gap is visible.
+
+Cut the list to the first **N** cases, to a **time budget** in minutes, or both. A case's
+minutes come from the duration column of the uploaded file, else the average time the
+reports give for it, else a default you set. The cut keeps the ranking's order: it stops at
+the first case that does not fit instead of skipping ahead to shorter ones. Download the
+selection as CSV (rank, score parts, minutes, reason), as Excel or Gherkin, or in a test
+management tool's CSV format (TestRail, Xray, Zephyr Scale, Qase).
+
+**Explain with AI** is optional: it sends the change and the selected cases with their
+scores to the AI chosen in the sidebar, for a short rationale to paste into a test plan or a
+pull request. The ranking and the selection stay as they are.
 
 ## Running tests
 

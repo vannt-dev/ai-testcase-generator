@@ -21,6 +21,7 @@ DATA_SET_PROMPT_PATH = Path(__file__).parent.parent / "prompts" / "data_set_syst
 REQUIREMENT_CHANGE_PROMPT_PATH = (
     Path(__file__).parent.parent / "prompts" / "requirement_change_system_prompt.md"
 )
+TEST_SELECTION_PROMPT_PATH = Path(__file__).parent.parent / "prompts" / "test_selection_system_prompt.md"
 
 # Rough token estimate ~ character count / 4 (common rule of thumb for
 # English/Vietnamese text). Threshold used to warn when domain_rules/

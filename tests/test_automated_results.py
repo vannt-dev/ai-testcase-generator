@@ -42,6 +42,23 @@ def test_surefire_lists_failures_and_errors_only():
     assert result["counts"] == {"total": 6, "failed": 2, "skipped": 1, "passed": 3}
 
 
+def test_surefire_lists_every_test_with_status_and_duration():
+    tests = _parse("surefire.xml")["tests"]
+
+    assert [(t["name"], t["status"]) for t in tests] == [
+        ("addsItemToCart", "passed"),
+        ("appliesDiscountCode", "failed"),
+        ("placesOrderWithoutAddress", "failed"),
+        ("paysWithSavedCard", "flaky"),
+        ("paysWithGiftCard", "skipped"),
+        ("showsOrderSummary", "passed"),
+    ]
+    first = tests[0]
+    assert first["test_id"] == "com.example.shop.CheckoutTest.addsItemToCart"
+    assert first["suite"] == "com.example.shop.CheckoutTest"
+    assert first["duration"] == pytest.approx(0.004)
+
+
 def test_surefire_failure_fields():
     failure = _by_name(_parse("surefire.xml"), "appliesDiscountCode")
 
@@ -116,6 +133,22 @@ def test_jest_report_reads_the_message_from_the_body():
 
 
 # --- Playwright ---
+
+def test_playwright_json_lists_every_test_with_status_and_duration():
+    tests = _parse("playwright.json")["tests"]
+
+    assert [(t["name"], t["status"]) for t in tests] == [
+        ("login › shows a welcome message", "failed"),
+        ("login › passes", "passed"),
+        ("login › skipped one", "skipped"),
+        ("login › flaky", "flaky"),
+        ("login › slow checkout", "failed"),
+    ]
+    assert tests[1]["test_id"] == "login.spec.js › login › passes [chromium]"
+    assert tests[1]["suite"] == "login.spec.js"
+    # The last attempt's time, in seconds.
+    assert tests[3]["duration"] == pytest.approx(0.004)
+
 
 def test_playwright_json_report():
     result = _parse("playwright.json")

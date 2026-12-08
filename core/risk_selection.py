@@ -16,6 +16,7 @@ the case's own duration estimate, the time the reports give for it, or a default
 from __future__ import annotations
 
 import csv
+import functools
 import io
 import math
 import re
@@ -115,6 +116,12 @@ def normalise_name(text) -> str:
     A test name to compare: words as `_tokens` gives them, without a leading "test" word
     ("test_successful_login"); one followed by a number is kept, as in the id TEST_001.
     """
+    return _normalise_text(str(text or ""))
+
+
+# Report names repeat across runs: each is worked out once.
+@functools.lru_cache(maxsize=65536)
+def _normalise_text(text: str) -> str:
     words = _tokens(text)
     if len(words) > 1 and words[0] == "test" and not words[1].isdigit():
         words = words[1:]
@@ -233,7 +240,8 @@ class ReportMatcher:
     def __init__(self, cases: list[dict]):
         self._exact: tuple[dict, dict] = ({}, {})
         self._normalised: tuple[dict, dict] = ({}, {})
-        contained = []
+        # Ids searched for inside names, by their words: {words: (length of the id, position)}.
+        self._contained: dict[tuple[str, ...], tuple[int, int]] = {}
         for position, case in enumerate(cases):
             for slot, field in enumerate(("test_id", "title")):
                 value = str(case.get(field) or "").strip()
@@ -248,8 +256,8 @@ class ReportMatcher:
                     if field == "test_id" and any(w.isdigit() for w in words) and not all(
                         w.isdigit() for w in words
                     ):
-                        contained.append((normalised, position))
-        self._contained = sorted(contained, key=lambda item: (-len(item[0]), item[1]))
+                        self._contained.setdefault(tuple(words), (len(normalised), position))
+        self._longest = max((len(words) for words in self._contained), default=0)
 
     def match(self, test: dict) -> tuple[int, str] | None:
         """(position of the case in the list, how it matched), or None."""
@@ -265,10 +273,18 @@ class ReportMatcher:
             for key in normalised:
                 if key and key in lookup:
                     return lookup[key], "normalised"
-        haystacks = [f" {key} " for key in normalised if key]
-        for case_id, position in self._contained:
-            if any(f" {case_id} " in haystack for haystack in haystacks):
-                return position, "id in name"
+        # Every run of words in the names that is a case's id; the longest id wins, then the
+        # earliest case (a dict lookup per run of words, not a scan of every id per test).
+        best = None
+        for key in normalised:
+            words = key.split()
+            for size in range(1, min(self._longest, len(words)) + 1):
+                for start in range(len(words) - size + 1):
+                    found = self._contained.get(tuple(words[start:start + size]))
+                    if found is not None and (best is None or (-found[0], found[1]) < (-best[0], best[1])):
+                        best = found
+        if best is not None:
+            return best[1], "id in name"
         return None
 
 

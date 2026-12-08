@@ -234,3 +234,19 @@ def test_gherkin_download_is_offered(monkeypatch):
     at = _new_page(monkeypatch, SESSION_RESULT)
 
     assert any("Gherkin" in button.label for button in at.get("download_button"))
+
+
+def test_reports_are_not_read_again_when_another_widget_changes(monkeypatch):
+    from core import risk_selection
+
+    at = _new_page(monkeypatch, SESSION_RESULT)
+    report = _junit(("test_search_by_name", True, "7"), ("cache_check_unique_name", False, "1"))
+    with patch.object(risk_selection, "report_history", wraps=risk_selection.report_history) as history:
+        at.file_uploader(key="sel_reports").upload("cache.xml", report, "text/xml").run(timeout=30)
+        at.text_area(key="sel_defect_areas").set_value("search").run(timeout=30)
+        at.number_input(key="sel_top_n").set_value(2).run(timeout=30)
+
+    assert not at.exception
+    assert history.call_count == 1
+    rows = {row["test_id"]: row for row in at.session_state["sel_selection"]["rows"]}
+    assert rows["TC_SEARCH_001"]["failed_runs"] == 1

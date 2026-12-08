@@ -503,3 +503,23 @@ def test_every_export_format_takes_a_sparse_uploaded_selection():
     assert export_to_gherkin(result, feature_name="x")
     assert export_to_excel(selection_result([]))[:2] == b"PK"
     assert selection_csv([]).decode("utf-8-sig").startswith("Rank,")
+
+
+def test_report_history_is_fast_on_large_sets():
+    import time
+
+    cases = [_case(f"TC_LOGIN_{i}", title=f"Case {i}") for i in range(3000)]
+    tests = [(f"suite › TC_LOGIN_{i} login works", "", "passed" if i % 3 else "failed", 1.0)
+             for i in range(4000)]
+    tests += [(f"suite › other check number {i}", "", "passed", 1.0) for i in range(2000)]
+    reports = [_report(*tests) for _ in range(3)]
+
+    started = time.perf_counter()
+    history = report_history(cases, reports)
+    elapsed = time.perf_counter() - started
+
+    assert elapsed < 2.0, f"report_history took {elapsed:.1f} s"
+    assert len(history["cases"]) == 3000
+    assert history["cases"][0]["matched_by"] == ["id in name"]
+    assert history["cases"][3]["failed_runs"] == 3
+    assert len(history["unmatched"]) == 2000 + 1000

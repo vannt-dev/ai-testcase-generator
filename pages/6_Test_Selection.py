@@ -4,6 +4,7 @@ cases to run first. The ranking is a fixed formula (core.risk_selection) and
 needs no AI; "Explain with AI" only writes a short rationale for it.
 """
 import hashlib
+import json
 
 import pandas as pd
 import streamlit as st
@@ -97,23 +98,33 @@ def _uploaded_cases() -> tuple[list[dict], str]:
     return cases_from_rows(rows, mapping), uploaded.name.rsplit(".", 1)[0]
 
 
-def _parsed_reports(uploads) -> list[dict]:
-    """Each report parsed once per file content; a broken one is named and left out."""
-    cache = st.session_state.setdefault("sel_report_cache", {})
-    reports = []
-    for uploaded in uploads or []:
-        file_id = _file_id(uploaded)
-        if file_id not in cache:
-            try:
-                cache[file_id] = parse_test_results(uploaded.name, uploaded.getvalue())
-            except ReportParseError as e:
-                cache[file_id] = {"error": str(e)}
-        parsed = cache[file_id]
-        if "error" in parsed:
-            st.error(f"{uploaded.name}: {parsed['error']}")
-        else:
-            reports.append(parsed)
-    return reports
+@st.cache_data(max_entries=4, show_spinner="Reading the test reports...")
+def _reports_and_history(key: tuple, _files: list[tuple[str, bytes]], _cases: list[dict]) -> tuple:
+    """
+    (errors [(file name, message)], number of reports read, history or None). Cached by `key`:
+    the files' names and content hashes and the case table's hash, so changing another widget
+    does not read and match the reports again.
+    """
+    errors, reports = [], []
+    for name, data in _files:
+        try:
+            reports.append(parse_test_results(name, data))
+        except ReportParseError as e:
+            errors.append((name, str(e)))
+    return errors, len(reports), report_history(_cases, reports) if reports else None
+
+
+def _parsed_history(uploads, cases: list[dict]) -> tuple[int, dict | None]:
+    """The reports' history for the cases; a broken report is named and left out."""
+    files = [(uploaded.name, uploaded.getvalue()) for uploaded in uploads or []]
+    if not files:
+        return 0, None
+    cases_hash = hashlib.sha256(json.dumps(cases, sort_keys=True, default=str).encode()).hexdigest()
+    key = (tuple((name, hashlib.sha256(data).hexdigest()) for name, data in files), cases_hash)
+    errors, count, history = _reports_and_history(key, files, cases)
+    for name, message in errors:
+        st.error(f"{name}: {message}")
+    return count, history
 
 
 def _ranking_table(rows: list[dict]) -> pd.DataFrame:
@@ -190,11 +201,10 @@ defect_areas = st.text_area(
     help="Modules or words, one a line or separated by commas. A test case whose module or title "
          "has them counts as defect-prone.",
 )
-reports = _parsed_reports(report_files)
-history = report_history(cases, reports) if reports else None
+report_count, history = _parsed_history(report_files, cases)
 if history:
     matched = len(history["cases"])
-    st.caption(f"{len(reports)} run(s) read: {matched} test case(s) matched by name.")
+    st.caption(f"{report_count} run(s) read: {matched} test case(s) matched by name.")
     if history["unmatched"]:
         names = ", ".join(history["unmatched"][:UNMATCHED_SHOWN])
         more = len(history["unmatched"]) - UNMATCHED_SHOWN

@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## 0.10.0 - 2026-12-10
 
 - **Risk-based test selection.** A new **Test Selection** page ranks a test case set (this
   session's or an uploaded `.xlsx`/`.csv`, columns guessed by name) against a change:

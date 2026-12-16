@@ -469,8 +469,18 @@ to the tracker.
 
 Set `JIRA_API_TOKEN` and `GITHUB_TOKEN` only on a copy you run yourself. On a shared or
 public server they would let every visitor read every issue the token can see; there, let
-each person type their own token. On such a server the tab also lets any visitor make the
-server fetch an `https` address they choose.
+each person type their own token.
+
+Only public internet addresses are fetched, so a hosted copy cannot be used to reach its
+own network or cloud metadata: the host, and the host of every redirect (at most 3), is
+looked up first and refused when any of its addresses is loopback, private (`10/8`,
+`172.16/12`, `192.168/16`, `fc00::/7`), link-local (`169.254/16` including
+`169.254.169.254`, `fe80::/10`), unspecified, multicast, reserved or otherwise not public,
+also when written as a raw IP. The connection then goes to the address that was checked,
+so a DNS answer that changes in between is not used. Only `https` on port 443 is fetched,
+or on the port the **Jira site address** names (`https://jira.example.com:8443`). A reply
+may be at most 5 MiB and take at most 30 seconds. A Jira on your company network (a private
+address) cannot be read this way, and the system proxy settings are not used.
 
 ### Review coverage
 

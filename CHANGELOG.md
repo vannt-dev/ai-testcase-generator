@@ -10,7 +10,10 @@
   Summary sheet, and at the start of the history entry, which has a new **Issue** kind.
   Tokens for private issues are typed like the AI keys or set as `JIRA_EMAIL`,
   `JIRA_API_TOKEN` and `GITHUB_TOKEN`; they stay in the session's memory, go only to their
-  own tracker over https and never into the history or a message.
+  own tracker over https and never into the history or a message. Only public internet
+  addresses are fetched (every host and redirect is resolved and checked; loopback, private,
+  link-local, multicast and reserved addresses are refused), on port 443 or the Jira site's
+  own port, at most 5 MiB and 30 seconds per reply.
 
 ## 0.10.0 - 2026-12-10
 

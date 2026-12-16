@@ -10,6 +10,14 @@ address, and keeps the issue's id and link so the test cases trace back to it.
 - GitHub: github.com issues through api.github.com; a token only for private
   repositories (or more requests per hour).
 
+Only public internet addresses are fetched, so a hosted copy cannot be made to
+read its own network: every host, also after a redirect, is resolved and refused
+when any of its addresses is loopback, private, link-local, multicast, reserved
+or otherwise not global, and the socket then connects to the address that was
+checked (no second lookup a rebinding DNS server could answer differently). Only
+https on port 443 (or the port of the Jira site entered), no proxy, at most 3
+redirects, 5 MiB and 30 seconds per reply.
+
 Tokens are sent only to the tracker they belong to (a Jira token only to the
 Jira site address entered with it), only over https, and never to an address a
 redirect points to. They are not part of any result or error
@@ -19,15 +27,26 @@ from __future__ import annotations
 
 import base64
 import http.client
+import ipaddress
 import json
 import re
+import socket
+import time
 import urllib.error
 import urllib.request
 from dataclasses import dataclass
 from urllib.parse import parse_qs, urlsplit
 
-TIMEOUT_SECONDS = 20
+TIMEOUT_SECONDS = 20  # for each connection step and each read
+TOTAL_SECONDS = 30  # for reading the whole reply
 MAX_RESPONSE_BYTES = 5 * 1024 * 1024
+MAX_REDIRECTS = 3
+DEFAULT_PORT = 443
+_READ_CHUNK = 64 * 1024
+
+# Replaced in tests: DNS and the socket connection, so no test reaches a network.
+_getaddrinfo = socket.getaddrinfo
+_NAT64 = ipaddress.ip_network("64:ff9b::/96")
 
 _JIRA_KEY = re.compile(r"[A-Z][A-Z0-9_]{0,99}-\d{1,12}", re.IGNORECASE)
 _GITHUB_OWNER = r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})"
@@ -191,7 +210,9 @@ def fetch_issue(
     if authorization:
         # Unredirected: a redirect to another address does not carry the token along.
         request.add_unredirected_header("Authorization", authorization)
-    data = _read_json(request, ref, opener or urllib.request.urlopen, bool(authorization), withheld)
+    if opener is None:
+        opener = _guarded_opener(_allowed_ports(jira_site)).open
+    data = _read_json(request, ref, opener, bool(authorization), withheld)
     try:
         title, body = _jira_parts(data) if ref.tracker == "jira" else _github_parts(data)
     except RecursionError:
@@ -204,6 +225,152 @@ def fetch_issue(
         "title": title,
         "text": "\n\n".join(sections),
     }
+
+
+def _allowed_ports(jira_site: str) -> set[int]:
+    """443, and the port the Jira site entered names, if it names one."""
+    ports = {DEFAULT_PORT}
+    if (jira_site or "").strip():
+        try:
+            port = urlsplit(_site(jira_site)).port
+        except IssueSourceError:
+            port = None
+        if port:
+            ports.add(port)
+    return ports
+
+
+def _blocked_reason(address: str) -> str:
+    """Why an address may not be fetched ("" when it is a public internet address)."""
+    try:
+        ip = ipaddress.ip_address(address.split("%", 1)[0])
+    except ValueError:
+        return "an address that cannot be read"
+    if ip.version == 6:
+        # IPv6 forms that carry an IPv4 address: judge the IPv4 address they lead to.
+        embedded = ip.ipv4_mapped or ip.sixtofour or (ip.teredo or (None, None))[1]
+        if ip in _NAT64:
+            embedded = ipaddress.IPv4Address(int(ip) & 0xFFFFFFFF)
+        if embedded is not None:
+            return _blocked_reason(str(embedded))
+    if (
+        ip.is_loopback
+        or ip.is_private
+        or ip.is_link_local
+        or ip.is_multicast
+        or ip.is_reserved
+        or ip.is_unspecified
+        or not ip.is_global
+    ):
+        return "not a public internet address"
+    return ""
+
+
+def _checked_addresses(host: str, port: int, allowed_ports) -> list:
+    """The addresses `host` resolves to, every one of them public; else IssueSourceError."""
+    if port not in allowed_ports:
+        raise IssueSourceError(
+            f"Port {port} is not allowed: only {DEFAULT_PORT}, or the port in the Jira site "
+            "address you entered."
+        )
+    try:
+        answers = _getaddrinfo(host, port, type=socket.SOCK_STREAM)
+    except (OSError, UnicodeError):
+        answers = []
+    if not answers:
+        raise IssueSourceError(f"Could not find {host}. Check the address.")
+    for *_, sockaddr in answers:
+        reason = _blocked_reason(str(sockaddr[0]))
+        if reason:
+            raise IssueSourceError(
+                f"{host} leads to {sockaddr[0]}, which is {reason}: only public addresses "
+                "can be fetched."
+            )
+    return answers
+
+
+def _connect(family, type_, proto, sockaddr, timeout):
+    sock = socket.socket(family, type_, proto)
+    try:
+        if timeout is not socket._GLOBAL_DEFAULT_TIMEOUT:
+            sock.settimeout(timeout)
+        sock.connect(sockaddr)
+    except BaseException:
+        sock.close()
+        raise
+    return sock
+
+
+class _GuardedHTTPSConnection(http.client.HTTPSConnection):
+    """An https connection to a checked public address; TLS still verifies the host name."""
+
+    def __init__(self, host, *, allowed_ports, **kwargs):
+        super().__init__(host, **kwargs)
+        self._allowed_ports = frozenset(allowed_ports)
+        self._create_connection = self._connect_checked
+
+    def _connect_checked(
+        self, address, timeout=socket._GLOBAL_DEFAULT_TIMEOUT, source_address=None
+    ):
+        host, port = address
+        last_error = None
+        answers = _checked_addresses(host, port, self._allowed_ports)
+        for family, type_, proto, _, sockaddr in answers:
+            try:
+                return _connect(family, type_, proto, sockaddr, timeout)
+            except OSError as error:
+                last_error = error
+        raise last_error
+
+
+class _GuardedHTTPSHandler(urllib.request.HTTPSHandler):
+    def __init__(self, allowed_ports):
+        super().__init__()
+        self._allowed_ports = frozenset(allowed_ports)
+
+    def https_open(self, req):
+        def connection(host, **kwargs):
+            return _GuardedHTTPSConnection(host, allowed_ports=self._allowed_ports, **kwargs)
+
+        return self.do_open(connection, req, context=self._context)
+
+
+class _GuardedRedirectHandler(urllib.request.HTTPRedirectHandler):
+    max_redirections = MAX_REDIRECTS
+
+    def __init__(self, allowed_ports):
+        self._allowed_ports = frozenset(allowed_ports)
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        try:
+            parts = urlsplit(newurl)
+            port = parts.port or DEFAULT_PORT
+        except ValueError:
+            raise IssueSourceError(
+                "The tracker redirected to an address that cannot be read."
+            ) from None
+        plain = parts.scheme.lower() == "https" and parts.hostname
+        if not plain or parts.username or parts.password:
+            raise IssueSourceError(
+                "The tracker redirected to an address that is not a plain https address: refused."
+            )
+        # Checked here and again when connecting, which connects to the checked address.
+        _checked_addresses(parts.hostname, port, self._allowed_ports)
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+def _guarded_opener(allowed_ports) -> urllib.request.OpenerDirector:
+    """https only, through the address guard; no proxy, no http, ftp, file or data handler."""
+    opener = urllib.request.OpenerDirector()
+    for handler in (
+        _GuardedHTTPSHandler(allowed_ports),
+        _GuardedRedirectHandler(allowed_ports),
+        urllib.request.HTTPDefaultErrorHandler(),
+        urllib.request.HTTPErrorProcessor(),
+        urllib.request.UnknownHandler(),
+    ):
+        opener.add_handler(handler)
+    return opener
 
 
 def _on_site(ref: IssueRef, jira_site: str) -> bool:
@@ -221,7 +388,9 @@ def _read_json(request, ref: IssueRef, opener, has_token: bool, withheld: str = 
     host = urlsplit(ref.api_url).hostname
     try:
         with opener(request, timeout=TIMEOUT_SECONDS) as response:
-            raw = response.read(MAX_RESPONSE_BYTES + 1)
+            raw = _read_capped(response, name, host)
+    except IssueSourceError:
+        raise
     except urllib.error.HTTPError as error:
         message = _http_message(ref, error.code, error.headers, has_token)
         if withheld and error.code in (401, 403, 404):
@@ -246,8 +415,6 @@ def _read_json(request, ref: IssueRef, opener, has_token: bool, withheld: str = 
         raise IssueSourceError(
             f"Could not read the reply from {host}. Try again later."
         ) from None
-    if len(raw) > MAX_RESPONSE_BYTES:
-        raise IssueSourceError(f"The reply from {name} is too large (over 5 MiB).")
     try:
         data = json.loads(raw.decode("utf-8", errors="replace"))
     except (ValueError, RecursionError):
@@ -255,6 +422,22 @@ def _read_json(request, ref: IssueRef, opener, has_token: bool, withheld: str = 
     if not isinstance(data, dict):
         raise IssueSourceError(_not_an_issue_reply(ref))
     return data
+
+
+def _read_capped(response, name: str, host: str) -> bytes:
+    """The reply, refused past MAX_RESPONSE_BYTES or past TOTAL_SECONDS for the whole of it."""
+    deadline = time.monotonic() + TOTAL_SECONDS
+    chunks, size = [], 0
+    while True:
+        chunk = response.read(_READ_CHUNK)
+        if not chunk:
+            return b"".join(chunks)
+        size += len(chunk)
+        if size > MAX_RESPONSE_BYTES:
+            raise IssueSourceError(f"The reply from {name} is too large (over 5 MiB).")
+        if time.monotonic() > deadline:
+            raise IssueSourceError(f"{host} did not answer within {TOTAL_SECONDS} seconds.")
+        chunks.append(chunk)
 
 
 def _timeout_message(host: str) -> str:

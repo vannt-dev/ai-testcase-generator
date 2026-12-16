@@ -103,3 +103,15 @@ def test_needs_review_marks_stay_with_cases_still_in_the_set():
 
     assert edited["needs_review"] == {"TC_1": "AC-2 changed"}
     assert "needs_review" not in build_edited_result({}, [{"test_id": "TC_1"}])
+
+
+def test_the_requirement_source_stays_with_the_set():
+    source = {"tracker": "jira", "id": "SHOP-42", "url": "https://acme.atlassian.net/browse/SHOP-42",
+              "title": "Log in with OTP"}
+    original = {"requirement_source": source}
+
+    edited = build_edited_result(original, [{"test_id": "TC_1"}])
+
+    assert edited["requirement_source"] == source
+    assert edited["requirement_source"] is not source
+    assert "requirement_source" not in build_edited_result({}, [{"test_id": "TC_1"}])

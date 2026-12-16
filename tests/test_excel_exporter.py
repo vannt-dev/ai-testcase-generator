@@ -135,3 +135,26 @@ def test_no_needs_review_column_without_marks():
     sheet = load_workbook(io.BytesIO(export_to_excel(copy.deepcopy(SAMPLE_RESULT))))["Test Cases"]
 
     assert "Needs review" not in [cell.value for cell in sheet[1]]
+
+
+def test_summary_sheet_names_the_issue_the_requirement_came_from():
+    result = copy.deepcopy(SAMPLE_RESULT)
+    result["requirement_source"] = {
+        "tracker": "jira",
+        "id": "SHOP-42",
+        "url": "https://acme.atlassian.net/browse/SHOP-42",
+        "title": "=Log in with OTP",
+    }
+    ws = load_workbook(io.BytesIO(export_to_excel(result)))["Summary"]
+    rows = {row[0].value: row[1] for row in ws.iter_rows() if row[0].value and len(row) > 1}
+
+    assert rows["Requirement"].value == "SHOP-42"
+    assert rows["Requirement title"].value == "=Log in with OTP"
+    assert rows["Requirement title"].data_type == "s"
+    assert rows["Requirement link"].value == "https://acme.atlassian.net/browse/SHOP-42"
+    assert rows["Requirement link"].hyperlink.target == "https://acme.atlassian.net/browse/SHOP-42"
+
+
+def test_summary_sheet_has_no_requirement_rows_without_a_source():
+    ws = load_workbook(io.BytesIO(export_to_excel(SAMPLE_RESULT)))["Summary"]
+    assert "Requirement" not in [row[0].value for row in ws.iter_rows()]

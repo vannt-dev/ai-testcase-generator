@@ -3,6 +3,7 @@ AI Test Case Generator — MVP UI (Streamlit)
 
 Run: streamlit run app.py
 """
+import os
 import re
 import time
 from datetime import datetime
@@ -34,7 +35,8 @@ from core.data_sets import (
 from core.batch_generation import MAX_SECTIONS_PER_RUN, generate_section, merge_section_results
 from core.excel_exporter import export_to_excel
 from core.gherkin_exporter import export_to_gherkin
-from core.history_filter import KIND_FILE, KIND_PASTED, KIND_REVISION
+from core.history_filter import KIND_FILE, KIND_ISSUE, KIND_PASTED, KIND_REVISION
+from core import issue_source
 from core.tm_export_widget import render_tm_export
 from core.history_store import (
     DEFAULT_KEEP,
@@ -805,7 +807,9 @@ def _render_comparison(result: dict, test_cases: list[dict], change: dict) -> No
         st.rerun()
 
 
-paste_tab, upload_tab = st.tabs(["📋 Paste text", "📄 Upload a file"])
+paste_tab, upload_tab, issue_tab = st.tabs(
+    ["📋 Paste text", "📄 Upload a file", "🔗 From an issue"]
+)
 
 with paste_tab:
     requirement_text = st.text_area(
@@ -914,7 +918,114 @@ with upload_tab:
             _run_sections(batch, list(batch["errors"]))
             st.rerun()
 
-if generate_btn:
+# Where each tracker setting is kept for the session, and the variable it falls back to.
+_TRACKER_FIELDS = {
+    "jira_site": ("issue_jira_site", "JIRA_BASE_URL"),
+    "jira_email": ("issue_jira_email", "JIRA_EMAIL"),
+    "jira_token": ("issue_jira_token", "JIRA_API_TOKEN"),
+    "github_token": ("issue_github_token", "GITHUB_TOKEN"),
+}
+
+
+def _tracker_field(name: str, label: str, help_text: str, password: bool = False) -> None:
+    """A tracker setting, kept in the session only (like the AI keys) so it follows the user."""
+    slot, env = _TRACKER_FIELDS[name]
+    value = st.text_input(
+        label,
+        value=st.session_state.get(slot, ""),
+        type="password" if password else "default",
+        placeholder=f"from {env}" if os.environ.get(env) else "",
+        help=f"{help_text} Can be left blank if the {env} environment variable is set.",
+    )
+    st.session_state[slot] = value.strip()
+
+
+def _tracker_settings() -> dict:
+    """The tracker settings typed in this session, or else the environment's."""
+    return {
+        name: st.session_state.get(slot) or os.environ.get(env, "").strip()
+        for name, (slot, env) in _TRACKER_FIELDS.items()
+    }
+
+
+with issue_tab:
+    st.caption(
+        "Fetch a requirement from a Jira issue or a GitHub issue. The issue's id and link stay "
+        "with the test cases: shown with the result, in the Excel file and in the history."
+    )
+    issue_reference = st.text_input(
+        "Issue key or address",
+        key="issue_reference",
+        placeholder="SHOP-42, https://acme.atlassian.net/browse/SHOP-42, "
+        "https://github.com/owner/repo/issues/7 or owner/repo#7",
+    )
+    with st.expander("🔑 Jira site and tokens (for private issues)"):
+        _tracker_field(
+            "jira_site",
+            "Jira site address",
+            "For a bare key such as SHOP-42, for example https://acme.atlassian.net.",
+        )
+        _tracker_field(
+            "jira_email",
+            "Jira e-mail (Jira Cloud)",
+            "Your Atlassian account e-mail, with an API token. Leave blank on Jira Server or "
+            "Data Center, which use a personal access token alone.",
+        )
+        _tracker_field(
+            "jira_token",
+            "Jira API token or personal access token",
+            "Only for issues that are not public. Sent only to the Jira site address above.",
+            password=True,
+        )
+        _tracker_field(
+            "github_token",
+            "GitHub token",
+            "Only for private repositories; read access to issues is enough.",
+            password=True,
+        )
+        st.caption(
+            "⚠️ Tokens entered here are only kept in this browser session's memory (never "
+            "written to disk or to the history). Each is sent only to its own tracker over "
+            "https: the Jira token only to the Jira site address above. The `JIRA_API_TOKEN` "
+            "and `GITHUB_TOKEN` variables are for a copy you run yourself: on a shared or "
+            "public server they would let every visitor read every issue the token can see."
+        )
+
+    if st.button("🔎 Fetch issue", key="fetch_issue_btn"):
+        try:
+            fetched = issue_source.fetch_issue(issue_reference, **_tracker_settings())
+        except issue_source.IssueSourceError as error:
+            st.session_state.pop("fetched_issue", None)
+            st.error(str(error))
+        else:
+            st.session_state["fetched_issue"] = fetched
+            st.session_state["issue_requirement_text"] = fetched["text"]
+
+    fetched_issue = st.session_state.get("fetched_issue")
+    if fetched_issue:
+        # The text box's own state is dropped while another page is open: fill it again.
+        st.session_state.setdefault("issue_requirement_text", fetched_issue["text"])
+        st.markdown(f"Fetched **[{fetched_issue['id']}]({fetched_issue['url']})**")
+        st.text_area(
+            "Requirement from the issue (edit it before generating if needed)",
+            key="issue_requirement_text",
+            height=250,
+        )
+    generate_issue_btn = st.button(
+        "🚀 Generate Test Cases",
+        type="primary",
+        key="generate_issue_btn",
+        disabled=not fetched_issue,
+    )
+
+
+def _generate(
+    requirement_text: str,
+    screenshots: list[dict],
+    screenshot_error: str = "",
+    source: dict | None = None,
+) -> None:
+    """One AI call for one requirement, pasted or from an issue (`source`: its id and link)."""
     if not requirement_text.strip():
         st.warning("Please enter a requirement first.")
         st.stop()
@@ -954,12 +1065,37 @@ if generate_btn:
         status.update(label=f"Done in {elapsed:.1f}s", state="complete")
 
     st.session_state.pop("section_batch", None)
-    _store_result(result, config, requirement_text, requirement_text.strip()[:200])
+    if source:
+        result = {**result, "requirement_source": dict(source)}
+    _store_result(
+        result,
+        config,
+        requirement_text,
+        requirement_text.strip()[:200],
+        kind=KIND_ISSUE if source else KIND_PASTED,
+    )
+
+
+if generate_btn:
+    _generate(requirement_text, screenshots, screenshot_error)
+
+if generate_issue_btn and st.session_state.get("fetched_issue"):
+    issue = st.session_state["fetched_issue"]
+    _generate(
+        st.session_state.get("issue_requirement_text", ""),
+        [],
+        source={key: issue[key] for key in ("tracker", "id", "url", "title")},
+    )
 
 # ---------- Display results ----------
 if "last_result" in st.session_state:
     result = st.session_state["last_result"]
     test_cases = result.get("test_cases", [])
+    requirement_source = result.get("requirement_source")
+    if requirement_source:
+        st.markdown(
+            f"📌 Requirement from **[{requirement_source['id']}]({requirement_source['url']})**"
+        )
 
     if not test_cases:
         st.warning("The AI did not generate any test cases — the requirement may be missing information.")

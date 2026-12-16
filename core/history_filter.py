@@ -1,7 +1,7 @@
 """
 Search and filter the generation history: by words in the requirement, the
 project, a revision's note or the test cases; by the day a run was saved; and
-by its kind (pasted text, an uploaded file, an accepted revision).
+by its kind (pasted text, an uploaded file, a Jira or GitHub issue, an accepted revision).
 
 Everything is worked out from the entries themselves, with no AI call and no
 index to keep in step: the history holds at most a few hundred runs.
@@ -14,8 +14,9 @@ from datetime import date, datetime
 
 KIND_PASTED = "Pasted text"
 KIND_FILE = "Uploaded file"
+KIND_ISSUE = "Issue"
 KIND_REVISION = "Revision"
-KINDS = (KIND_PASTED, KIND_FILE, KIND_REVISION)
+KINDS = (KIND_PASTED, KIND_FILE, KIND_ISSUE, KIND_REVISION)
 
 # The source a run from an uploaded file is saved with: "<file name>: 3 of 4 section(s)".
 _FILE_EXCERPT = re.compile(r": \d+ of \d+ section\(s\)$")

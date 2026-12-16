@@ -118,4 +118,8 @@ def build_edited_result(original_result: dict, test_cases: list[dict]) -> dict:
                 for test_id, value in (original_result.get(key) or {}).items()
                 if test_id in ids
             }
+    # The issue the requirement was fetched from (id and link), for traceability.
+    source = original_result.get("requirement_source")
+    if isinstance(source, dict):
+        edited["requirement_source"] = dict(source)
     return edited

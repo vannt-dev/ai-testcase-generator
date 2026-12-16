@@ -1,5 +1,22 @@
 # Changelog
 
+## [Unreleased]
+
+- **Requirements from Jira and GitHub issues.** A new **From an issue** tab on the Generator
+  fetches an issue by its key or address (Jira Cloud, Server and Data Center; github.com
+  issues) and makes its title, description and Jira acceptance criteria fields the
+  requirement, editable before generating. The issue's id and link stay with the set: shown
+  with the result, kept through edits, revisions and history restores, written to the Excel
+  Summary sheet, and at the start of the history entry, which has a new **Issue** kind.
+  Tokens for private issues are typed like the AI keys or set as `JIRA_EMAIL`,
+  `JIRA_API_TOKEN` and `GITHUB_TOKEN`; they stay in the session's memory, go only to their
+  own tracker over https and never into the history or a message. Only public internet
+  addresses are fetched (every host and redirect is resolved and checked; loopback, private,
+  link-local, multicast and reserved addresses are refused), on port 443 or the Jira site's
+  own port, at most 5 MiB and 30 seconds per reply. A copy you run yourself can read a
+  Jira on a private network with `ATG_ALLOW_PRIVATE_ISSUE_HOSTS=1` (environment only, off
+  by default); link-local, metadata, multicast and reserved addresses stay refused.
+
 ## 0.10.0 - 2026-12-10
 
 - **Risk-based test selection.** A new **Test Selection** page ranks a test case set (this

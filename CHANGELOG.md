@@ -13,7 +13,9 @@
   own tracker over https and never into the history or a message. Only public internet
   addresses are fetched (every host and redirect is resolved and checked; loopback, private,
   link-local, multicast and reserved addresses are refused), on port 443 or the Jira site's
-  own port, at most 5 MiB and 30 seconds per reply.
+  own port, at most 5 MiB and 30 seconds per reply. A copy you run yourself can read a
+  Jira on a private network with `ATG_ALLOW_PRIVATE_ISSUE_HOSTS=1` (environment only, off
+  by default); link-local, metadata, multicast and reserved addresses stay refused.
 
 ## 0.10.0 - 2026-12-10
 

@@ -29,6 +29,7 @@ import base64
 import http.client
 import ipaddress
 import json
+import os
 import re
 import socket
 import time
@@ -47,6 +48,18 @@ _READ_CHUNK = 64 * 1024
 # Replaced in tests: DNS and the socket connection, so no test reaches a network.
 _getaddrinfo = socket.getaddrinfo
 _NAT64 = ipaddress.ip_network("64:ff9b::/96")
+
+# Opt-in for a copy you run yourself against a Jira on a private network: private (RFC 1918,
+# fc00::/7) and loopback addresses are then allowed. Read only from the environment, never
+# from the app's page, and off by default, so a public deployment stays closed. Link-local
+# (cloud metadata), unspecified, multicast and reserved addresses stay refused either way.
+ALLOW_PRIVATE_ENV = "ATG_ALLOW_PRIVATE_ISSUE_HOSTS"
+_OPT_IN_NETWORKS = tuple(
+    ipaddress.ip_network(network)
+    for network in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "127.0.0.0/8",
+                    "fc00::/7", "::1/128")
+)
+_PRIVATE = "a private or loopback address"
 
 _JIRA_KEY = re.compile(r"[A-Z][A-Z0-9_]{0,99}-\d{1,12}", re.IGNORECASE)
 _GITHUB_OWNER = r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})"
@@ -253,6 +266,8 @@ def _blocked_reason(address: str) -> str:
             embedded = ipaddress.IPv4Address(int(ip) & 0xFFFFFFFF)
         if embedded is not None:
             return _blocked_reason(str(embedded))
+    if any(ip in network for network in _OPT_IN_NETWORKS):
+        return "" if _private_hosts_allowed() else _PRIVATE
     if (
         ip.is_loopback
         or ip.is_private
@@ -264,6 +279,10 @@ def _blocked_reason(address: str) -> str:
     ):
         return "not a public internet address"
     return ""
+
+
+def _private_hosts_allowed() -> bool:
+    return os.environ.get(ALLOW_PRIVATE_ENV, "").strip().lower() in ("1", "true", "yes", "on")
 
 
 def _checked_addresses(host: str, port: int, allowed_ports) -> list:
@@ -281,6 +300,12 @@ def _checked_addresses(host: str, port: int, allowed_ports) -> list:
         raise IssueSourceError(f"Could not find {host}. Check the address.")
     for *_, sockaddr in answers:
         reason = _blocked_reason(str(sockaddr[0]))
+        if reason == _PRIVATE:
+            raise IssueSourceError(
+                f"{host} leads to {sockaddr[0]}, which is {reason}: only public addresses "
+                "can be fetched. A copy you run yourself can read a Jira on your own network: "
+                f"set {ALLOW_PRIVATE_ENV}=1 in its environment (never on a public server)."
+            )
         if reason:
             raise IssueSourceError(
                 f"{host} leads to {sockaddr[0]}, which is {reason}: only public addresses "

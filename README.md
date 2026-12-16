@@ -479,8 +479,15 @@ looked up first and refused when any of its addresses is loopback, private (`10/
 also when written as a raw IP. The connection then goes to the address that was checked,
 so a DNS answer that changes in between is not used. Only `https` on port 443 is fetched,
 or on the port the **Jira site address** names (`https://jira.example.com:8443`). A reply
-may be at most 5 MiB and take at most 30 seconds. A Jira on your company network (a private
-address) cannot be read this way, and the system proxy settings are not used.
+may be at most 5 MiB and take at most 30 seconds. The system proxy settings are not used.
+
+To read a Jira on your company network from a copy you run yourself, set
+`ATG_ALLOW_PRIVATE_ISSUE_HOSTS=1` in its environment (or `.env`). Private addresses
+(`10/8`, `172.16/12`, `192.168/16`, `fc00::/7`) and loopback (`127/8`, `::1`) are then
+allowed; link-local and cloud metadata (`169.254/16`, `fe80::/10`), unspecified, multicast
+and reserved addresses stay refused. The setting is read only from the environment, never
+from the page, and is off by default. Never set it on a shared or public server: every
+visitor could then make the server read its own network.
 
 ### Review coverage
 

@@ -28,6 +28,8 @@ needed.
   [Other AI providers](#other-ai-providers))
 - Reads requirement documents (`.docx`, `.pdf`, `.md`, `.txt`) or a `.csv` backlog of
   user stories, generates each section separately and merges the results into one set
+- Takes the requirement from a Jira issue or a GitHub issue by its key or address, and keeps
+  the issue's id and link with the test cases, in the Excel file and in the history
 - Takes screenshots of the screen under test (PNG or JPEG) with a pasted requirement, so
   the test cases use the fields, labels, buttons and messages the screen really shows
 - Attaches data sets to a test case for data-driven testing: valid, boundary and invalid
@@ -100,6 +102,7 @@ ai-testcase-generator/
 │   ├── ai_sidebar.py             # The sidebar block that chooses the provider, on every page
 │   ├── file_import.py            # Safely parses uploaded .xlsx/.csv files
 │   ├── requirement_import.py     # Reads requirement files and splits them into sections
+│   ├── issue_source.py           # Fetches a requirement from a Jira or GitHub issue
 │   ├── batch_generation.py       # Generates per section and merges into one suite
 │   ├── screenshots.py            # Checks screenshots and which models read images
 │   ├── prompt_builder.py         # Builds Generator/Reviewer prompts + project config
@@ -214,8 +217,8 @@ Open your browser at `http://localhost:8501`.
 ### Generate test cases
 
 1. Select a project in the sidebar (defaults to `example_ecommerce`)
-2. Paste a requirement/user story into the text box, or upload a file on the **Upload a file**
-   tab (see below)
+2. Paste a requirement/user story into the text box, upload a file on the **Upload a file**
+   tab, or fetch a Jira or GitHub issue on the **From an issue** tab (see below)
 3. Optionally attach screenshots of the screen under the text box (see below)
 4. Click **Generate Test Cases**
 5. Edit the result table and download the Excel file, a Gherkin `.feature` file with one
@@ -292,9 +295,9 @@ Above the list, narrow it down:
   revision note, or a test case's id, title, steps, test data or expected result. Case is
   ignored.
 - **Saved between**: a first and a last day; both days are included.
-- **Kind**: **Pasted text**, **Uploaded file** (a document or backlog split into sections)
-  or **Revision** (an accepted revision). Runs saved by earlier versions get their kind from
-  their source and note.
+- **Kind**: **Pasted text**, **Uploaded file** (a document or backlog split into sections),
+  **Issue** (fetched from Jira or GitHub) or **Revision** (an accepted revision). Runs saved
+  by earlier versions get their kind from their source and note.
 
 From an open run you can:
 
@@ -432,6 +435,35 @@ test ids that collide get `_2`, `_3`..., criterion ids that two sections share a
 with the section (`S2.AC-1`, or the story's key such as `US-12.AC-1`), and open questions
 name their section. A section that fails is listed with its error while the others stay in
 the result; **Retry failed sections** runs only those again.
+
+#### From a Jira or GitHub issue
+
+On the **From an issue** tab, enter the issue and click **Fetch issue**:
+
+- Jira: the issue's address (`https://acme.atlassian.net/browse/SHOP-42`, or a board address
+  with `?selectedIssue=SHOP-42`), or the bare key `SHOP-42` with the **Jira site address**
+  filled in. Jira Cloud, Server and Data Center work.
+- GitHub: `https://github.com/owner/repo/issues/7` or `owner/repo#7` (github.com only).
+
+The requirement is the issue's title and description, and on Jira also any field named like
+*Acceptance criteria*. It starts with the issue's id and link, shows in a text box you can
+edit, and **Generate Test Cases** makes one set from it. The id and link stay with the set:
+shown above the table (also after edits, revisions and a restore from the history), in the
+Excel file's **Summary** sheet, and at the start of the run's source in the history, which
+lists it under the **Issue** kind and finds it by its id.
+
+Public issues need nothing more. For private ones, open **Jira site and tokens**:
+
+| Tracker | What to enter | Or set |
+| --- | --- | --- |
+| Jira Cloud | your Atlassian e-mail and an [API token](https://id.atlassian.com/manage-profile/security/api-tokens) | `JIRA_EMAIL`, `JIRA_API_TOKEN` |
+| Jira Server / Data Center | a personal access token, e-mail left blank | `JIRA_API_TOKEN` |
+| GitHub | a token that can read the repository's issues (a fine-grained token with *Issues: read*) | `GITHUB_TOKEN` |
+
+`JIRA_BASE_URL` sets the Jira site. Like the AI keys, tokens typed here stay in this browser
+session's memory only: they are never written to disk, the history or an error message.
+Each token goes only to its own tracker, only over `https`, and not to another address when
+the tracker redirects. Nothing is sent back to the tracker.
 
 ### Review coverage
 

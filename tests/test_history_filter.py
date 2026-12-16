@@ -4,6 +4,7 @@ from datetime import date
 
 from core.history_filter import (
     KIND_FILE,
+    KIND_ISSUE,
     KIND_PASTED,
     KIND_REVISION,
     entry_kind,
@@ -50,6 +51,7 @@ def test_no_filter_keeps_every_entry_in_order():
 
 def test_the_kind_is_saved_or_worked_out_for_older_entries():
     assert entry_kind(_entry("a", kind=KIND_FILE)) == KIND_FILE
+    assert entry_kind(_entry("a", kind=KIND_ISSUE)) == KIND_ISSUE
     assert entry_kind(_entry("a", note="Add negative cases")) == KIND_REVISION
     assert entry_kind(_entry("a", excerpt="spec.docx: 3 of 4 section(s)")) == KIND_FILE
     assert entry_kind(_entry("a")) == KIND_PASTED

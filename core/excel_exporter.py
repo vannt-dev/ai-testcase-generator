@@ -106,6 +106,15 @@ def export_to_excel(result: dict, sheet_name: str = "Test Cases") -> bytes:
         ws2.append(["Open questions to confirm with BA/Dev"])
         for q in summary.get("open_questions", []):
             ws2.append([q])
+        source = result.get("requirement_source")
+        if isinstance(source, dict) and source.get("id"):
+            # The issue the requirement came from, so the file traces back to it.
+            ws2.append([])
+            ws2.append(["Requirement", str(source["id"])])
+            ws2.append(["Requirement title", str(source.get("title") or "")])
+            if source.get("url"):
+                ws2.append(["Requirement link", str(source["url"])])
+                ws2.cell(row=ws2.max_row, column=2).hyperlink = str(source["url"])
         for row in ws2.iter_rows():
             for cell in row:
                 if isinstance(cell.value, str):

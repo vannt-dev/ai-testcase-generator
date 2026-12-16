@@ -463,7 +463,14 @@ Public issues need nothing more. For private ones, open **Jira site and tokens**
 `JIRA_BASE_URL` sets the Jira site. Like the AI keys, tokens typed here stay in this browser
 session's memory only: they are never written to disk, the history or an error message.
 Each token goes only to its own tracker, only over `https`, and not to another address when
-the tracker redirects. Nothing is sent back to the tracker.
+the tracker redirects. The Jira token goes only to the **Jira site address** entered with it
+(same host and port): an issue on another site is fetched without it. Nothing is sent back
+to the tracker.
+
+Set `JIRA_API_TOKEN` and `GITHUB_TOKEN` only on a copy you run yourself. On a shared or
+public server they would let every visitor read every issue the token can see; there, let
+each person type their own token. On such a server the tab also lets any visitor make the
+server fetch an `https` address they choose.
 
 ### Review coverage
 

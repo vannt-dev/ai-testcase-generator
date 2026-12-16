@@ -10,13 +10,15 @@ address, and keeps the issue's id and link so the test cases trace back to it.
 - GitHub: github.com issues through api.github.com; a token only for private
   repositories (or more requests per hour).
 
-Tokens are sent only to the tracker they belong to, only over https, and never
-to an address a redirect points to. They are not part of any result or error
+Tokens are sent only to the tracker they belong to (a Jira token only to the
+Jira site address entered with it), only over https, and never to an address a
+redirect points to. They are not part of any result or error
 message, so they cannot end up in the history or on the screen.
 """
 from __future__ import annotations
 
 import base64
+import http.client
 import json
 import re
 import urllib.error
@@ -79,7 +81,11 @@ def parse_issue_ref(text: str, jira_site: str = "") -> IssueRef:
 
 
 def _checked_parts(address: str):
-    parts = urlsplit(address)
+    try:
+        parts = urlsplit(address)
+        _ = parts.port  # a port that is not a number in range raises ValueError
+    except ValueError:
+        raise IssueSourceError(_NOT_AN_ISSUE) from None
     if parts.username is not None or parts.password is not None:
         raise IssueSourceError(
             "Leave the user name or password out of the address; enter the token in its own field."
@@ -162,6 +168,7 @@ def fetch_issue(
     ref = parse_issue_ref(text, jira_site)
     headers = {"User-Agent": "ai-testcase-generator"}
     authorization = ""
+    withheld = ""
     if ref.tracker == "github":
         headers["Accept"] = "application/vnd.github+json"
         headers["X-GitHub-Api-Version"] = "2022-11-28"
@@ -170,6 +177,10 @@ def fetch_issue(
     else:
         headers["Accept"] = "application/json"
         token = (jira_token or "").strip()
+        if token and not _on_site(ref, jira_site):
+            # The token belongs to the Jira site entered with it: never hand it to another host.
+            withheld = urlsplit(ref.api_url).hostname
+            token = ""
         if token and (jira_email or "").strip():
             pair = f"{jira_email.strip()}:{token}".encode()
             authorization = "Basic " + base64.b64encode(pair).decode()
@@ -180,7 +191,7 @@ def fetch_issue(
     if authorization:
         # Unredirected: a redirect to another address does not carry the token along.
         request.add_unredirected_header("Authorization", authorization)
-    data = _read_json(request, ref, opener or urllib.request.urlopen, bool(authorization))
+    data = _read_json(request, ref, opener or urllib.request.urlopen, bool(authorization), withheld)
     try:
         title, body = _jira_parts(data) if ref.tracker == "jira" else _github_parts(data)
     except RecursionError:
@@ -195,14 +206,30 @@ def fetch_issue(
     }
 
 
-def _read_json(request, ref: IssueRef, opener, has_token: bool) -> dict:
+def _on_site(ref: IssueRef, jira_site: str) -> bool:
+    """True when the issue is on the Jira site entered (same host and port)."""
+    return bool((jira_site or "").strip()) and _origin(ref.api_url) == _origin(_site(jira_site))
+
+
+def _origin(address: str) -> tuple[str, int]:
+    parts = urlsplit(address)
+    return (parts.hostname or "").lower(), parts.port or 443
+
+
+def _read_json(request, ref: IssueRef, opener, has_token: bool, withheld: str = "") -> dict:
     name = _TRACKER_NAMES[ref.tracker]
     host = urlsplit(ref.api_url).hostname
     try:
         with opener(request, timeout=TIMEOUT_SECONDS) as response:
             raw = response.read(MAX_RESPONSE_BYTES + 1)
     except urllib.error.HTTPError as error:
-        raise IssueSourceError(_http_message(ref, error.code, error.headers, has_token)) from None
+        message = _http_message(ref, error.code, error.headers, has_token)
+        if withheld and error.code in (401, 403, 404):
+            message += (
+                f" The Jira token was not sent: it goes only to the Jira site address entered "
+                f"with it, and this issue is on {withheld}. Enter that site if the token is for it."
+            )
+        raise IssueSourceError(message) from None
     except TimeoutError:
         raise IssueSourceError(_timeout_message(host)) from None
     except urllib.error.URLError as error:
@@ -214,6 +241,10 @@ def _read_json(request, ref: IssueRef, opener, has_token: bool) -> dict:
     except OSError:
         raise IssueSourceError(
             f"Could not reach {host}. Check the address and your connection."
+        ) from None
+    except (http.client.HTTPException, ValueError):
+        raise IssueSourceError(
+            f"Could not read the reply from {host}. Try again later."
         ) from None
     if len(raw) > MAX_RESPONSE_BYTES:
         raise IssueSourceError(f"The reply from {name} is too large (over 5 MiB).")

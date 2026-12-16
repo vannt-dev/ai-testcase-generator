@@ -15,6 +15,7 @@ from core.issue_source import (
 )
 
 TOKEN = "secret-token-123"
+SITE = "https://acme.atlassian.net"
 
 
 class FakeResponse(io.BytesIO):
@@ -178,6 +179,7 @@ def test_jira_cloud_token_with_email_is_basic_auth_and_not_redirected():
     opener = FakeOpener(JIRA_ISSUE)
     fetch_issue(
         "https://acme.atlassian.net/browse/SHOP-42",
+        jira_site=SITE,
         jira_email="me@acme.com",
         jira_token=TOKEN,
         opener=opener,
@@ -194,7 +196,12 @@ def test_jira_cloud_token_with_email_is_basic_auth_and_not_redirected():
 
 def test_jira_token_without_email_is_a_bearer_token():
     opener = FakeOpener(JIRA_ISSUE)
-    fetch_issue("https://jira.example.com/browse/SHOP-42", jira_token=TOKEN, opener=opener)
+    fetch_issue(
+        "https://jira.example.com/jira/browse/SHOP-42",
+        jira_site="https://JIRA.example.com:443/jira",
+        jira_token=TOKEN,
+        opener=opener,
+    )
     assert opener.requests[0].unredirected_hdrs["Authorization"] == f"Bearer {TOKEN}"
 
 
@@ -217,6 +224,34 @@ def test_jira_issue_without_description_still_has_its_title():
     del issue["fields"]["customfield_10050"]
     text = fetch_issue("https://acme.atlassian.net/browse/SHOP-42", opener=FakeOpener(issue))["text"]
     assert text.startswith("SHOP-42: Log in with OTP")
+
+
+@pytest.mark.parametrize(
+    "reference, site",
+    [
+        ("https://issues.apache.org/jira/browse/KAFKA-1", SITE),  # another Jira
+        ("https://evil.example/browse/X-1", SITE),
+        ("https://acme.atlassian.net.evil.example/browse/SHOP-42", SITE),
+        ("https://acme.atlassian.net:8443/browse/SHOP-42", SITE),  # another port
+        ("https://acme.atlassian.net/browse/SHOP-42", ""),  # no site: the token has no home
+    ],
+)
+def test_the_jira_token_goes_only_to_the_jira_site_entered(reference, site):
+    opener = FakeOpener(JIRA_ISSUE)
+    fetch_issue(
+        reference, jira_site=site, jira_email="me@acme.com", jira_token=TOKEN, opener=opener
+    )
+    assert _auth(opener.requests[0]) is None
+
+
+def test_a_withheld_jira_token_is_explained_when_the_issue_needs_a_login():
+    opener = FakeOpener(error=_http_error("https://evil.example", 401))
+    with pytest.raises(IssueSourceError, match="Jira site address") as caught:
+        fetch_issue(
+            "https://other.atlassian.net/browse/X-1", jira_site=SITE, jira_token=TOKEN, opener=opener
+        )
+    assert "other.atlassian.net" in str(caught.value)
+    assert TOKEN not in str(caught.value)
 
 
 # ---------- GitHub ----------
@@ -256,7 +291,9 @@ def test_jira_token_is_never_sent_to_github_and_github_token_never_to_jira():
     fetch_issue("https://acme.atlassian.net/browse/SHOP-42", github_token=TOKEN, opener=jira)
     assert _auth(jira.requests[0]) is None
     github = FakeOpener(GITHUB_ISSUE)
-    fetch_issue("acme/shop#7", jira_token=TOKEN, jira_email="me@acme.com", opener=github)
+    fetch_issue(
+        "acme/shop#7", jira_site=SITE, jira_token=TOKEN, jira_email="me@acme.com", opener=github
+    )
     assert _auth(github.requests[0]) is None
 
 
@@ -279,7 +316,7 @@ def test_http_errors_are_plain_messages_without_the_token(ref, code, headers, to
     url = "https://example/" + TOKEN  # even if a server echoed it, the message must not
     opener = FakeOpener(error=_http_error(url, code, headers))
     with pytest.raises(IssueSourceError, match=words) as caught:
-        fetch_issue(ref, github_token=token, jira_token=token, opener=opener)
+        fetch_issue(ref, jira_site=SITE, github_token=token, jira_token=token, opener=opener)
     assert TOKEN not in str(caught.value)
 
 
@@ -295,6 +332,22 @@ def test_network_errors_are_plain_messages(error, words):
     with pytest.raises(IssueSourceError, match=words) as caught:
         fetch_issue("acme/shop#7", github_token=TOKEN, opener=FakeOpener(error=error))
     assert TOKEN not in str(caught.value)
+
+
+@pytest.mark.parametrize(
+    "text", ["https://[broken/browse/A-1", "https://acme.atlassian.net:99999/browse/A-1"]
+)
+def test_a_malformed_address_is_a_plain_message(text):
+    with pytest.raises(IssueSourceError):
+        parse_issue_ref(text)
+
+
+def test_a_broken_connection_is_a_plain_message():
+    import http.client
+
+    opener = FakeOpener(error=http.client.IncompleteRead(b"part"))
+    with pytest.raises(IssueSourceError, match="Could not read"):
+        fetch_issue("acme/shop#7", opener=opener)
 
 
 def test_a_reply_that_is_not_json_is_refused():

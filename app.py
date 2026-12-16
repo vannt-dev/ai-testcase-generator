@@ -974,7 +974,7 @@ with issue_tab:
         _tracker_field(
             "jira_token",
             "Jira API token or personal access token",
-            "Only for issues that are not public.",
+            "Only for issues that are not public. Sent only to the Jira site address above.",
             password=True,
         )
         _tracker_field(
@@ -985,9 +985,10 @@ with issue_tab:
         )
         st.caption(
             "⚠️ Tokens entered here are only kept in this browser session's memory (never "
-            "written to disk or to the history), and each is sent only to its own tracker, over "
-            "https. If this app is deployed publicly, set `JIRA_API_TOKEN` or `GITHUB_TOKEN` "
-            "on the server instead of typing them in here."
+            "written to disk or to the history). Each is sent only to its own tracker over "
+            "https: the Jira token only to the Jira site address above. The `JIRA_API_TOKEN` "
+            "and `GITHUB_TOKEN` variables are for a copy you run yourself: on a shared or "
+            "public server they would let every visitor read every issue the token can see."
         )
 
     if st.button("🔎 Fetch issue", key="fetch_issue_btn"):
@@ -1065,7 +1066,7 @@ def _generate(
 
     st.session_state.pop("section_batch", None)
     if source:
-        result["requirement_source"] = dict(source)
+        result = {**result, "requirement_source": dict(source)}
     _store_result(
         result,
         config,

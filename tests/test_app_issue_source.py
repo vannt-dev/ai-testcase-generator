@@ -96,6 +96,24 @@ def test_an_issue_is_fetched_then_generated_and_keeps_its_id(isolated_history_di
     assert saved and all(TOKEN not in text for text in saved)
 
 
+def test_the_issue_id_comes_back_with_a_restored_run():
+    at = _app()
+    _fetch(at, "acme/shop#7", lambda *args, **kwargs: dict(ISSUE))
+    with patch.object(AIClient, "generate_test_cases", return_value=FAKE_RESULT):
+        at.button(key="generate_issue_btn").click().run(timeout=30)
+        issue_entry = at.session_state["history"][-1]
+        at.text_area[0].set_value("As a user, I want to log out").run(timeout=30)
+        at.button(key="generate_btn").click().run(timeout=30)
+    assert "requirement_source" not in at.session_state["last_result"]
+    assert not any("Requirement from" in item.value for item in at.markdown)
+
+    at.button(key=f"restore_history_{issue_entry['id']}").click().run(timeout=30)
+
+    assert not at.exception
+    assert at.session_state["last_result"]["requirement_source"]["id"] == "SHOP-42"
+    assert any("Requirement from **[SHOP-42]" in item.value for item in at.markdown)
+
+
 def test_the_requirement_from_the_issue_can_be_edited_before_generating():
     at = _app()
     _fetch(at, "acme/shop#7", lambda *args, **kwargs: dict(ISSUE))

@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## 0.11.0 - 2026-12-17
 
 - **Requirements from Jira and GitHub issues.** A new **From an issue** tab on the Generator
   fetches an issue by its key or address (Jira Cloud, Server and Data Center; github.com
